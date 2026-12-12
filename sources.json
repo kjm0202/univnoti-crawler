@@ -1377,5 +1377,345 @@
         "campus": null
       }
     ]
+  },
+  {
+    "id": "konyang_main",
+    "university_id": "건양대학교",
+    "label": "공지사항",
+    "url": "https://www.konyang.ac.kr/cop/bbs/BBSMSTR_000000000582/selectBoardList.do",
+    "allowed_hosts": [
+      "www.konyang.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "konyang_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "kyungmin_main",
+    "university_id": "경민대학교",
+    "label": "통합공지",
+    "url": "https://www.kyungmin.ac.kr/homepage/page.do?menu=63",
+    "allowed_hosts": [
+      "www.kyungmin.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "kyungmin_main",
+        "label": "통합공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "tu_main",
+    "university_id": "동명대학교",
+    "label": "공지사항",
+    "url": "https://www.tu.ac.kr/tuhome/sub07_01_01.do",
+    "allowed_hosts": [
+      "www.tu.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "tu_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "silla_main",
+    "university_id": "신라대학교",
+    "label": "일반공지",
+    "url": "https://www.silla.ac.kr/ko/index.php?mode=list&pCode=gnotice",
+    "allowed_hosts": [
+      "www.silla.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "silla_main",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ],
+    "pagination": {
+      "container": "div.board-list-paging div.pagelist",
+      "next": "a",
+      "parameter": "pg",
+      "first": 1,
+      "step": 1,
+      "numbered": true
+    }
+  },
+  {
+    "id": "youngsan_main",
+    "university_id": "영산선학대학교",
+    "label": "공지사항",
+    "url": "https://youngsan.ac.kr/bbs/board.php?bo_table=2_2_1",
+    "allowed_hosts": [
+      "youngsan.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "youngsan_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "jesus_main",
+    "university_id": "예수대학교",
+    "label": "공지사항",
+    "url": "https://www.jesus.ac.kr/main/?menu=81",
+    "allowed_hosts": [
+      "www.jesus.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "jesus_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ],
+    "pagination": {
+      "container": "div.pagination",
+      "next": "a",
+      "parameter": "pno",
+      "first": 1,
+      "step": 1,
+      "numbered": true
+    }
+  },
+  {
+    "id": "wat_main",
+    "university_id": "웅지세무대학교",
+    "label": "학교공지",
+    "url": "https://www.wat.ac.kr/ko/notice/school/",
+    "allowed_hosts": [
+      "www.wat.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "wat_main",
+        "label": "학교공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "wku_main",
+    "university_id": "원광대학교",
+    "label": "공지사항",
+    "url": "https://www.wku.ac.kr/category/notice",
+    "allowed_hosts": [
+      "www.wku.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "wku_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "ewha_main",
+    "university_id": "이화여자대학교",
+    "label": "공지사항",
+    "url": "https://www.ewha.ac.kr/ewha/news/notice.do",
+    "allowed_hosts": [
+      "www.ewha.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "ewha_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "jwu_main",
+    "university_id": "중원대학교",
+    "label": "전체공지",
+    "url": "https://www.jwu.ac.kr/boards/notice",
+    "allowed_hosts": [
+      "www.jwu.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "jwu_main",
+        "label": "전체공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "jhc_main",
+    "university_id": "진주보건대학교",
+    "label": "학생공지",
+    "url": "https://www.jhc.ac.kr/comlife/com_05_01.aspx",
+    "allowed_hosts": [
+      "www.jhc.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "jhc_main",
+        "label": "학생공지",
+        "category": "학생생활",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "hannam_main",
+    "university_id": "한남대학교",
+    "label": "공지사항",
+    "url": "https://www.hannam.ac.kr/kor/community/community_01_1.html",
+    "allowed_hosts": [
+      "www.hannam.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "hannam_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "hsc_main",
+    "university_id": "한림성심대학교",
+    "label": "공지사항",
+    "url": "https://www.hsc.ac.kr/site/hsc/boardList.do?boardSeq=1&key=45",
+    "allowed_hosts": [
+      "www.hsc.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "hsc_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "cku_academic",
+    "university_id": "가톨릭관동대학교",
+    "label": "학사공지",
+    "url": "https://www.cku.ac.kr/cku_kr/5723/subview.do",
+    "allowed_hosts": [
+      "www.cku.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "cku_academic",
+        "label": "학사공지",
+        "category": "학사",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "mjc_main",
+    "university_id": "명지전문대학",
+    "label": "공지사항",
+    "url": "https://www.mjc.ac.kr/bbs/data/list.do?menu_idx=66",
+    "allowed_hosts": [
+      "www.mjc.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "mjc_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "cufs_main",
+    "university_id": "사이버한국외국어대학교",
+    "label": "일반공지",
+    "url": "https://www.cufs.ac.kr/bbs/list.do?bbsId=BBS000064&menuId=MENU000171",
+    "allowed_hosts": [
+      "www.cufs.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "cufs_main",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "sungshin_main",
+    "university_id": "성신여자대학교",
+    "label": "일반공지",
+    "url": "https://www.sungshin.ac.kr/main_kor/11108/subview.do",
+    "allowed_hosts": [
+      "www.sungshin.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "sungshin_main",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "tukorea_main",
+    "university_id": "한국공학대학교",
+    "label": "전체공지",
+    "url": "https://www.tukorea.ac.kr/tukorea/7607/subview.do",
+    "allowed_hosts": [
+      "www.tukorea.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "tukorea_main",
+        "label": "전체공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
   }
 ]

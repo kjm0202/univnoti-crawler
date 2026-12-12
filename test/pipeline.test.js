@@ -21,6 +21,7 @@ function mocks(sources = [gachon], pending = []) {
   const events = [],
     logs = [],
     requests = [],
+    robotsRequests = [],
     messages = [];
   const states = sources.map(({ id, url, allowed_hosts }) => ({ id, url, allowed_hosts }));
   const db = {
@@ -66,6 +67,10 @@ function mocks(sources = [gachon], pending = []) {
     },
   };
   const fetcher = async (url) => {
+    if (new URL(url).pathname === '/robots.txt') {
+      robotsRequests.push(url);
+      return new Response(null, { status: 404 });
+    }
     requests.push(url);
     return new Response(url === ajou.url ? html : rss, { headers: { ETag: '"ok"' } });
   };
@@ -78,6 +83,7 @@ function mocks(sources = [gachon], pending = []) {
     events,
     logs,
     requests,
+    robotsRequests,
     messages,
     wait: async () => {},
     log: (x) => logs.push(x),
@@ -175,7 +181,8 @@ test('only approved, due and configuration-matching sources are requested', asyn
 test('304 refreshes health without inserting an empty snapshot', async () => {
   const env = mocks();
   env.states[0].etag = '"prev"';
-  env.fetcher = async () => new Response(null, { status: 304 });
+  const fetcher = env.fetcher;
+  env.fetcher = async (url) => url === gachon.url ? new Response(null, { status: 304 }) : fetcher(url);
   assert.equal((await collect(env)).checked, 1);
   assert.deepEqual(env.events, [['mark_source_unchanged', { p_source_id: gachon.id }]]);
 });
@@ -196,6 +203,7 @@ test('oldest checks take priority and same-host lists run in sequence', async ()
   let active = false;
   const fetcher = env.fetcher;
   env.fetcher = async (url) => {
+    if (new URL(url).pathname === '/robots.txt') return fetcher(url);
     assert.equal(active, false);
     active = true;
     const response = await fetcher(url);
@@ -205,6 +213,7 @@ test('oldest checks take priority and same-host lists run in sequence', async ()
   const result = await collect(env);
   assert.equal(result.checked, 3);
   assert.deepEqual(env.requests, [catalog[2].url, catalog[1].url, catalog[0].url]);
+  assert.equal(env.robotsRequests.length, 1);
 });
 
 test('rate limited and database failures remain opaque; stage failed lists individually', async () => {
@@ -219,12 +228,139 @@ test('rate limited and database failures remain opaque; stage failed lists indiv
   assert.ok(!JSON.stringify(env.logs).includes('PRIVATE'));
 });
 
+test('rate-limit backoff applies to other boards on that host across runs', async () => {
+  const env = mocks([gachon, catalog[1], ajou]);
+  env.states[0].last_error = 'rate_limited';
+  env.states[0].retry_at = new Date(Date.now() + 60_000).toISOString();
+  const result = await collect(env);
+  assert.deepEqual(result, { failed: 0, checked: 1, queued: 0 });
+  assert.deepEqual(env.requests, [ajou.url]);
+  assert.deepEqual(env.robotsRequests, [new URL('/robots.txt', ajou.url).href]);
+});
+
+test('robots rules apply to the exact approved URL and keep allowed boards collectable', async () => {
+  const second = catalog[1];
+  const env = mocks([gachon, second]);
+  const original = env.fetcher;
+  const delays = [];
+  env.wait = async (ms) => delays.push(ms);
+  env.fetcher = (url, options) => {
+    if (url === new URL('/robots.txt', gachon.url).href) {
+      env.robotsRequests.push(url);
+      assert.equal(options.redirect, 'manual');
+      const listPath = (url) => new URL(url).pathname + new URL(url).search;
+      return new Response('User-agent: *\nDisallow: /\nAllow: ' + listPath(second.url) + '$\nCrawl-delay: 2\n');
+    }
+    return original(url, options);
+  };
+  assert.deepEqual(await collect(env), { failed: 1, checked: 1, queued: 0 });
+  assert.deepEqual(env.requests, [second.url]);
+  assert.equal(env.robotsRequests.length, 1);
+  assert.equal(env.events[0][1].p_reason, 'robots_disallowed');
+  assert.ok(delays[0] > 1000 && delays[0] <= 2000);
+});
+
+test('unavailable robots rules and redirects leave school lists untouched', async () => {
+  for (const response of [new Response('not a policy'), new Response(null, { status: 302 }),
+    new Response(null, { status: 403 }), new Response(null, { status: 503 })]) {
+    const env = mocks([gachon, catalog[1]]);
+    env.fetcher = (url) => {
+      assert.equal(url, new URL('/robots.txt', gachon.url).href);
+      env.robotsRequests.push(url);
+      return response;
+    };
+    assert.deepEqual(await collect(env), { failed: 2, checked: 0, queued: 0 });
+    assert.equal(env.robotsRequests.length, 1);
+    assert.ok(env.events.every(([op, args]) => op === 'report_source_failure' && args.p_reason === 'robots_unavailable'));
+  }
+});
+
+function paginatedBoard(firstPage, pages = {}, policy = null) {
+  const url = 'https://notices.ac.kr/board?section=academic';
+  const pageUrl = (page) => url + '&page=' + page;
+  const source = {
+    id: 'sample_pages',
+    university_id: '모의 대학교',
+    label: '학사 공지',
+    url,
+    adapter: 'html',
+    allowed_hosts: ['notices.ac.kr'],
+    pagination: { container: '.pager', next: 'a[rel=next]', parameter: 'page', first: 1, step: 1 },
+    channels: [{ id: 'sample_pages', label: '학사 공지', category: '학사' }],
+  };
+  const env = mocks([source]);
+  env.states[0].last_success_at = '2026-12-11T15:00:00Z';
+  env.states[0].etag = '"first-page"';
+  env.fetcher = async (requested, options) => {
+    if (requested === 'https://notices.ac.kr/robots.txt')
+      return policy ? new Response(policy) : new Response(null, { status: 404 });
+    env.requests.push(requested);
+    assert.equal(options.headers['If-None-Match'], undefined);
+    const page = requested === url ? firstPage : pages[Number(new URL(requested).searchParams.get('page'))];
+    if (page instanceof Response) return page;
+    const [rows, next] = page;
+    const table = rows.map(([id, date]) =>
+      '<tr><td><a href="/notice/' + id + '">모의 공지 ' + id + '</a></td><td>' + date + '</td></tr>'
+    ).join('');
+    const link = next ? '<a rel="next" href="' + (typeof next === 'number' ? pageUrl(next) : next) + '">다음</a>' : '';
+    return new Response('<table><thead><tr><th>제목</th><th>작성일</th></tr></thead><tbody>' +
+      table + '</tbody></table><nav class="pager">' + link + '</nav>');
+  };
+  return { ...env, pageUrl };
+}
+
+test('verified pagination crosses pinned rows and the last successful Seoul day as one snapshot', async () => {
+  const env = paginatedBoard([[[1, '2026.10.01'], [2, '2026.12.12']], 2], {
+    2: [[[1, '2026.10.01'], [3, '2026.12.12']], 3],
+    3: [[[1, '2026.10.01'], [4, '2026.12.11']], 4],
+  });
+  assert.deepEqual(await collect(env), { failed: 0, checked: 1, queued: 0 });
+  assert.deepEqual(env.requests, [env.sources[0].url, env.pageUrl(2), env.pageUrl(3)]);
+  const [[op, snapshot]] = env.events;
+  assert.equal(op, 'ingest_source');
+  assert.equal(snapshot.p_etag, null);
+  assert.deepEqual(snapshot.p_items.map(({ title }) => title), [1, 2, 3, 4].map((id) => '모의 공지 ' + id));
+});
+
+test('pagination makes no partial snapshot or follow-up request to an unverified route', async () => {
+  const rows = [[1, '2026.12.12']];
+  for (const [next, pages, policy, reason, count] of [
+    ['https://otro.ac.kr/board?section=academic&page=2', {}, null, 'untrusted_url', 1],
+    ['/notice/123?page=2', {}, null, 'bad_page_url', 1],
+    ['?section=academic&page=2&page=2', {}, null, 'bad_page_url', 1],
+    ['?section=academic&page=2&sid=x', {}, null, 'use_public_permanent_url', 1],
+    [3, {}, null, 'bad_page_url', 1],
+    [2, { 2: [rows, 3] }, null, 'repeated_list_page', 2],
+    [2, { 2: new Response(null, { status: 403 }) }, null, 'blocked', 2],
+    [2, {}, 'User-agent: *\nDisallow: /*page=2$\n', 'robots_disallowed', 1],
+    [2, Object.fromEntries([2, 3, 4, 5].map((i) => [i, [[[i, '2026.12.12']], i + 1]])), null, 'pagination_limit', 5],
+  ]) {
+    const env = paginatedBoard([rows, next], pages, policy);
+    assert.deepEqual(await collect(env), { failed: 1, checked: 0, queued: 0 }, reason);
+    assert.deepEqual(env.events.map(([op, args]) => [op, args.p_reason]), [['report_source_failure', reason]]);
+    assert.equal(env.requests.length, count);
+  }
+});
+
+test('a pagination baseline and an explicit final page ingest the first page alone', async () => {
+  for (const baseline of [true, false]) {
+    const env = paginatedBoard([[[1, '2026.12.12']], baseline ? 2 : null]);
+    if (baseline) env.states[0].last_success_at = null;
+    assert.deepEqual(await collect(env), { failed: 0, checked: 1, queued: 0 });
+    assert.deepEqual(env.requests, [env.sources[0].url]);
+    assert.equal(env.events[0][1].p_items.length, 1);
+  }
+});
+
 test('overlapping campus subscriptions use a single condition and a stable alert ID', () => {
-  const both = buildMessage({ ...sample, channel_ids: ['a', 'b', 'a'] });
+  const now = Date.parse('2026-12-12T00:00:00Z');
+  const both = buildMessage({ ...sample, channel_ids: ['a', 'b', 'a'] }, now);
   assert.equal(both.condition, "'univ_a' in topics || 'univ_b' in topics");
   assert.equal(both.android.notification.tag, both.apns.headers['apns-collapse-id']);
   assert.equal(both.notification.body, sample.title);
   assert.equal(both.apns.headers['apns-push-type'], 'alert');
+  assert.equal(both.android.ttl, 3_600_000);
+  assert.equal(both.apns.headers['apns-expiration'], String(now / 1000 + 3600));
   assert.throws(() => buildMessage({ ...sample, channel_ids: ['a', 'b', 'c', 'd', 'e', 'f'] }), /bad_target/);
   assert.throws(() => buildMessage({ ...sample, channel_ids: ["c' invalid"] }), /bad_target/);
   const masked = buildMessage({ ...sample, title: '학번 12345678 안내' });
@@ -298,6 +434,7 @@ test('359 synthetic universities with two boards each respect paging, host isola
     '<table><thead><tr><th>제목</th><th>게시일</th></tr></thead>' +
     '<tbody><tr><td><a href="?id=1">모의 공지</a></td><td>2026.12.11</td></tr></tbody></table>';
   env.fetcher = async (url) => {
+    if (new URL(url).pathname === '/robots.txt') return new Response(null, { status: 404 });
     const host = new URL(url).hostname;
     if (activeHosts.has(host)) overlapping = true;
     activeHosts.add(host);

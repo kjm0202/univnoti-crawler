@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { decode } from 'html-entities';
 import { parseHTML } from 'linkedom';
+import { parseReviewedLayout } from './reviewed-layouts.js';
 
 // Only fixed failure codes leave the parser. Parser exceptions may contain HTML.
-export class SourceError extends Error {}
+export class SourceError extends Error {
+  name = 'SourceError';
+}
 function requireValue(value, code) {
   if (!value) throw new SourceError(code);
   return value;
@@ -12,6 +15,7 @@ function requireValue(value, code) {
 
 const text = (node) => node?.textContent.replace(/\s+/g, ' ').trim() ?? '';
 const unwrap = (value) => value.replace(/^\[|\]$/g, '').trim();
+export const paginationKey = /^(page|pg|pno|pageIndex|pageItm|article\.offset|gotoPage|currPage|currentPageNo)$/i;
 
 // School calendars use Seoul time. A month/day without a year is ambiguous on pinned posts.
 export function publicationDate(input) {
@@ -47,9 +51,9 @@ export function publicationDate(input) {
   return new Date(+date + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
-export function schoolURL(source, value, { stripSession = false } = {}) {
+export function schoolURL(source, value, { stripSession = false, base = source.url } = {}) {
   requireValue(typeof value === 'string' && value && !/[\s\\\x00-\x1f]/.test(value), 'bad_url');
-  const url = URL.parse(value, source.url);
+  const url = URL.parse(value, base);
   requireValue(
     url?.protocol === 'https:' &&
       !url.port &&
@@ -73,6 +77,25 @@ export function schoolURL(source, value, { stripSession = false } = {}) {
   return url;
 }
 
+export function mergeNotices(target, items) {
+  for (const item of items) {
+    const existing = target.get(item.canonical_key);
+    if (existing) existing.channel_ids = [...new Set([...existing.channel_ids, ...item.channel_ids])];
+    else target.set(item.canonical_key, item);
+  }
+}
+
+function identity(url) {
+  url.hash = '';
+  for (const key of [...url.searchParams.keys()]) {
+    if (paginationKey.test(key) || /^(articleLimit|searchGbn|searchOrderSort|utm_.*)$/i.test(key)) {
+      url.searchParams.delete(key);
+    }
+  }
+  url.searchParams.sort();
+  return url.href;
+}
+
 function notice(source, channel_ids, rawTitle, href, date) {
   const url = schoolURL(source, href, { stripSession: true });
   requireValue(
@@ -81,26 +104,22 @@ function notice(source, channel_ids, rawTitle, href, date) {
     ),
     'not_a_notice'
   );
+  const queryValues = new Map();
   for (const [key, value] of url.searchParams) {
-    if (/^(act|mode|action)$/i.test(key) && /^(fdn|download|filedown|filedownload)$/i.test(value)) {
+    const normalized = key.toLowerCase();
+    requireValue(!queryValues.has(normalized) || queryValues.get(normalized) === value, 'bad_detail_url');
+    queryValues.set(normalized, value);
+    if (/^(act|mode|action)$/i.test(key) &&
+      /^(fdn|download|filedown|filedownload|delete|remove|write|modify|edit|upload|login|logout)$/i.test(value)) {
       throw new SourceError('not_a_notice');
     }
   }
   // Keep the public link intact for the WebView. Only the identity drops pagination.
   const original_url = url.href;
-  requireValue(original_url !== source.url && original_url.length <= 2048, 'bad_detail_url');
-  url.hash = '';
-  for (const key of [...url.searchParams.keys()]) {
-    if (
-      /^(page|pg|pageIndex|pageItm|article\.offset|articleLimit|gotoPage|currPage|currentPageNo|searchGbn|searchOrderSort|utm_.*)$/i.test(
-        key
-      )
-    ) {
-      url.searchParams.delete(key);
-    }
-  }
-  url.searchParams.sort();
-  const canonical_key = createHash('sha256').update(url.href).digest('hex');
+  requireValue(original_url.length <= 2048, 'bad_detail_url');
+  const canonical = identity(url);
+  requireValue(canonical !== identity(new URL(source.url)), 'bad_detail_url');
+  const canonical_key = createHash('sha256').update(canonical).digest('hex');
   const title = rawTitle?.replace(/\s+/g, ' ').trim();
   requireValue(title && title.length <= 1000, 'bad_title');
   return { canonical_key, title, original_url, published_at: publicationDate(date), channel_ids };
@@ -130,12 +149,12 @@ function articleLink(source, anchor) {
   switch (source.id) {
     case 'gnu_main': {
       const id = anchor.getAttribute('data-id');
-      requireValue(/^\d+$/.test(id), 'missing_id');
+      requireValue(/^\d{1,20}$/.test(id), 'missing_id');
       return '/main/na/ntt/selectNttInfo.do?mi=1126&bbsId=1028&nttSn=' + id;
     }
     case 'knu_main': {
       const [, doc, app, board, kind] = requireValue(
-        /^doRead\('(\d+)',\s*'(\d+)',\s*'(\d+)',\s*'(\w+)'\)/.exec(clicked),
+        /^doRead\('(\d{1,20})',\s*'(\d{1,20})',\s*'(\d{1,20})',\s*'([a-zA-Z0-9_]{1,20})'\)\s*;?(?:\s*return false;?)?$/.exec(clicked),
         'missing_id'
       );
       return (
@@ -150,16 +169,19 @@ function articleLink(source, anchor) {
       );
     }
     case 'hanbat_main':
-      return 'view.do?nttId=' + requireValue(/fn_search_detail\('(\w+)'\)/.exec(clicked), 'missing_id')[1];
+      return 'view.do?nttId=' + requireValue(
+        /^(?:javascript:\s*)?fn_search_detail\('([a-zA-Z0-9_]{1,20})'\)\s*;?(?:\s*return false;?)?$/.exec(clicked),
+        'missing_id'
+      )[1];
     case 'khu_main':
       return (
         'view.do?menuNo=200316&boardId=' +
-        requireValue(/^javascript:view\('(\d+)'/.exec(href), 'missing_id')[1]
+        requireValue(/^javascript:view\('(\d{1,20})',\s*''\);?$/.exec(href), 'missing_id')[1]
       );
     case 'jbnu_main':
       return (
         '/web/Board/' +
-        requireValue(/pf_DetailMove\('(\d+)'\)/.exec(clicked), 'missing_id')[1] +
+        requireValue(/^pf_DetailMove\('(\d{1,20})'\);?$/.exec(clicked), 'missing_id')[1] +
         '/detailView.do?menu=2377'
       );
     default:
@@ -239,6 +261,16 @@ const cardLayouts = new Map([
         url.searchParams.get('mode') === 'view' && /^\d+$/.test(url.searchParams.get('articleNo')),
     },
   ],
+  [
+    'jhc_main',
+    {
+      rows: 'ul.sub_con_list1, ul.sub_con_list2',
+      title: 'li:nth-child(2) > a',
+      date: 'li:nth-child(4) > span',
+      detail: (url) => /^\/comlife\/com_05_01_\d+\.aspx$/.test(url.pathname) &&
+        url.searchParams.getAll('n').length === 1 && /^\d+$/.test(url.searchParams.get('n')),
+    },
+  ],
 ]);
 
 function parseCards(source, document, layout) {
@@ -247,16 +279,17 @@ function parseCards(source, document, layout) {
     const anchor = requireValue(title.closest('a[href]'), 'missing_link');
     const link = anchor.getAttribute('href');
     requireValue(layout.detail(schoolURL(source, link, { stripSession: true })), 'bad_detail_url');
-    const ids = categoryRoute(source, row.querySelector(layout.category));
+    const ids = layout.category ? categoryRoute(source, row.querySelector(layout.category)) : [source.channels[0].id];
     const date = text(row.querySelector(layout.date)).replace(/^작성일\s*/, '');
     return notice(source, ids, text(title), link, requireValue(date, 'missing_date'));
   });
 }
 
-function parseHtml(source, body) {
-  const { document } = parseHTML(body);
+function parseHtml(source, document) {
   const layout = cardLayouts.get(source.id);
   if (layout) return parseCards(source, document, layout);
+  const reviewed = parseReviewedLayout(source, document, { notice, schoolURL, text, requireValue });
+  if (reviewed) return reviewed;
   if (source.id === 'wise_general' || source.id === 'dongguk_main') {
     const board = source.id === 'wise_general' ? 'generalnotice' : 'GENERALNOTICES';
     return [...document.querySelectorAll('.board_list > ul > li')].map((row) => {
@@ -312,7 +345,11 @@ function parseHtml(source, body) {
             '등록일자'
           );
     const link = articleLink(source, anchor);
-    const title = anchor.cloneNode(true);
+    const titleNode = source.id === 'hit_academic'
+      ? requireValue(anchor.querySelector('.bbs-subject'), 'missing_title')
+      : anchor;
+    const title = titleNode.cloneNode(true);
+    if (source.id === 'kau_main') requireValue(title.querySelector('ul.post_info'), 'missing_title').remove();
     title
       .querySelectorAll('.new,.txtBox01,.cate,.b-notice,.btn_S,.p-icon,.file,script,style')
       .forEach((el) => el.remove());
@@ -320,7 +357,29 @@ function parseHtml(source, body) {
   });
 }
 
-export function parseList(source, body) {
+function nextListPage(source, document, pageUrl) {
+  const { container, next, parameter, first, step, numbered } = source.pagination;
+  const pagers = document.querySelectorAll(container);
+  requireValue(pagers.length === 1, 'pagination_changed');
+  const currentUrl = new URL(pageUrl);
+  const current = Number(currentUrl.searchParams.get(parameter) ?? first);
+  const label = String((current - first) / step + 2);
+  const anchors = [...pagers[0].querySelectorAll(next)].filter((node) => !numbered || text(node) === label);
+  if (!anchors.length) return null;
+  requireValue(anchors.length === 1 && anchors[0].localName === 'a', 'pagination_changed');
+  const nextUrl = schoolURL(source, anchors[0].getAttribute('href'), { base: pageUrl });
+  requireValue(nextUrl.searchParams.getAll(parameter).length === 1 &&
+    nextUrl.searchParams.get(parameter) === String(current + step), 'bad_page_url');
+  const expected = new URL(currentUrl);
+  expected.searchParams.set(parameter, String(current + step));
+  expected.searchParams.sort();
+  const comparison = new URL(nextUrl);
+  comparison.searchParams.sort();
+  requireValue(comparison.href === expected.href, 'bad_page_url');
+  return nextUrl.href;
+}
+
+export function parsePage(source, body, pageUrl = source.url) {
   try {
     requireValue(
       !/contrary to the Web firewall|보안\s*정책에 의해.{0,24}(?:거부|차단)|접근이? 차단되었습니다|403 - forbidden/i.test(
@@ -328,17 +387,28 @@ export function parseList(source, body) {
       ),
       'blocked'
     );
-    const items = source.adapter === 'rss' ? parseRss(source, body) : parseHtml(source, body);
+    const document = source.adapter === 'html' ? parseHTML(body).document : null;
+    if (document) {
+      const robotTags = document.querySelectorAll('meta[name]');
+      requireValue(![...robotTags].some((tag) =>
+        /^(robots|univnoti)$/i.test(tag.getAttribute('name')) &&
+        /\b(noindex|nofollow|none)\b/i.test(tag.getAttribute('content') ?? '')
+      ), 'blocked');
+    }
+    const items = document ? parseHtml(source, document) : parseRss(source, body);
     requireValue(items.length > 0 && items.length <= 200, 'unexpected_count');
     const unique = new Map();
-    for (const item of items) {
-      const existing = unique.get(item.canonical_key);
-      if (existing) existing.channel_ids = [...new Set([...existing.channel_ids, ...item.channel_ids])];
-      else unique.set(item.canonical_key, item);
-    }
-    return [...unique.values()];
+    mergeNotices(unique, items);
+    return {
+      items: [...unique.values()],
+      nextUrl: source.pagination && document ? nextListPage(source, document, pageUrl) : null,
+    };
   } catch (e) {
     if (e instanceof SourceError) throw e;
     throw new SourceError('invalid_list');
   }
+}
+
+export function parseList(source, body) {
+  return parsePage(source, body).items;
 }

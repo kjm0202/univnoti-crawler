@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { schoolURL, SourceError } from './parser.js';
-import { readSource } from './fetch.js';
+import { paginationKey, schoolURL, SourceError } from './parser.js';
+import { protectSchoolRequests, readSource } from './fetch.js';
 
 const validId = (value) => typeof value === 'string' && /^[a-z0-9_-]{1,80}$/.test(value);
 const label = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 128;
@@ -11,7 +11,7 @@ export function validateSources(sources) {
     channels = new Set();
   if (!Array.isArray(sources) || !sources.length) throw new SourceError('no_sources');
   for (const source of sources) {
-    const { id, channels: list, adapter, group, allowed_hosts: hosts } = source;
+    const { id, channels: list, adapter, group, allowed_hosts: hosts, pagination } = source;
     if (
       !validId(id) ||
       ids.has(id) ||
@@ -31,8 +31,22 @@ export function validateSources(sources) {
     ) {
       throw new SourceError('bad_source');
     }
-    schoolURL(source, source.url);
+    const url = schoolURL(source, source.url);
     if (source.board_url) schoolURL(source, source.board_url);
+    if (pagination !== undefined) {
+      const { container, next, parameter, first, step, numbered } = pagination ?? {};
+      if (
+        adapter !== 'html' || url.hash || !label(container) || !label(next) ||
+        typeof parameter !== 'string' || !paginationKey.test(parameter) ||
+        !Number.isInteger(first) || first < 0 || first > 1 ||
+        !Number.isInteger(step) || step < 1 || step > 100 ||
+        (numbered !== undefined && typeof numbered !== 'boolean') ||
+        (url.searchParams.has(parameter) &&
+          (url.searchParams.getAll(parameter).length !== 1 || url.searchParams.get(parameter) !== String(first)))
+      ) {
+        throw new SourceError('bad_pagination');
+      }
+    }
     if (
       (group === 'campus' && (!list.some((c) => !c.campus && c.label === '공통') || list.length > 5)) ||
       (group === 'category' && !list.some((c) => c.label === '기타')) ||
@@ -72,11 +86,12 @@ export async function collect({
   log = console.log,
   collectUntil = Infinity,
 }) {
+  const safeFetch = protectSchoolRequests(fetcher, wait, collectUntil);
   const approvals = [];
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await db
       .from('crawl_sources')
-      .select('id,url,allowed_hosts,etag,last_modified,retry_at,last_checked_at')
+      .select('id,url,allowed_hosts,etag,last_modified,retry_at,last_checked_at,last_success_at,last_error')
       .eq('active', true)
       .order('id')
       .range(offset, offset + 499);
@@ -88,11 +103,11 @@ export async function collect({
   approvals.sort((a, b) => (Date.parse(a.last_checked_at) || 0) - (Date.parse(b.last_checked_at) || 0));
   const configs = new Map(sources.map((src) => [src.id, src]));
   const groups = new Map();
+  const throttledHosts = new Set();
   let failed = 0,
     checked = 0,
     queued = 0;
   for (const state of approvals) {
-    if (Date.parse(state.retry_at) > Date.now()) continue;
     const source = configs.get(state.id);
     // A changed endpoint needs catalog sync and explicit reapproval before it is contacted.
     if (
@@ -105,15 +120,19 @@ export async function collect({
       continue;
     }
     const host = new URL(source.url).hostname;
+    if (Date.parse(state.retry_at) > Date.now()) {
+      if (state.last_error === 'rate_limited') throttledHosts.add(host);
+      continue;
+    }
     if (!groups.has(host)) groups.set(host, []);
     groups.get(host).push({ source, state });
   }
-  const jobs = groups.values();
+  const jobs = groups.entries();
   let timedOut = false;
   async function worker() {
-    for (const group of jobs) {
-      for (const [index, { source, state }] of group.entries()) {
-        if (index) await wait(1000);
+    for (const [host, group] of jobs) {
+      if (throttledHosts.has(host)) continue;
+      for (const { source, state } of group) {
         if (Date.now() >= collectUntil) {
           timedOut = true;
           return;
@@ -121,7 +140,8 @@ export async function collect({
         const id = source.id;
         const start = Date.now();
         try {
-          const page = await readSource(source, state, fetcher, wait);
+          const page = await readSource(source, state, safeFetch, wait);
+          if (Date.now() >= collectUntil) throw new SourceError('collection_budget_exhausted');
           let created = 0;
           if (page.unchanged) {
             await rpc(db, 'mark_source_unchanged', { p_source_id: id });
@@ -143,8 +163,12 @@ export async function collect({
             queued: created,
           });
         } catch (error) {
-          failed++;
           const reason = error instanceof SourceError ? error.message : 'ingest_failed';
+          if (reason === 'collection_budget_exhausted') {
+            timedOut = true;
+            return;
+          }
+          failed++;
           log({ id, reason, ms: Date.now() - start });
           try {
             await rpc(db, 'report_source_failure', { p_source_id: id, p_reason: reason });
@@ -164,11 +188,13 @@ export async function collect({
   return { failed, checked, queued };
 }
 
+const pushLifetime = 60 * 60_000;
+
 function truncate(value, maxChars) {
   return [...value].slice(0, maxChars).join('');
 }
 
-export function buildMessage({ notice_id, title, school_name, board_name, channel_ids }) {
+export function buildMessage({ notice_id, title, school_name, board_name, channel_ids }, now = Date.now()) {
   const ids = [...new Set(channel_ids)];
   if (ids.length < 1 || ids.length > 5 || !ids.every(validId) || !/^\d+$/.test(String(notice_id))) {
     throw new SourceError('bad_target');
@@ -190,9 +216,14 @@ export function buildMessage({ notice_id, title, school_name, board_name, channe
       title: truncate([school_name, board_name].filter(Boolean).join(' · '), 64),
       body: truncate(display, 160),
     },
-    android: { priority: 'high', notification: { tag } },
+    android: { priority: 'high', ttl: pushLifetime, notification: { tag } },
     apns: {
-      headers: { 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-collapse-id': tag },
+      headers: {
+        'apns-push-type': 'alert',
+        'apns-priority': '10',
+        'apns-collapse-id': tag,
+        'apns-expiration': String(Math.floor((now + pushLifetime) / 1000)),
+      },
       payload: { aps: { sound: 'default' } },
     },
   };

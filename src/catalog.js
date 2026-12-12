@@ -84,8 +84,12 @@ export function validateCatalog(inventory, sources) {
       'allowed_hosts',
       'adapter',
       'group',
+      'pagination',
       'channels',
     ]);
+    if (source.pagination) {
+      checkFields(source.pagination, ['container', 'next', 'parameter', 'first', 'step', 'numbered']);
+    }
     for (const channel of source.channels) checkFields(channel, ['id', 'label', 'category', 'campus']);
     const school = inventory.get(source.university_id);
     if (!school) throw new SourceError('unknown_university');

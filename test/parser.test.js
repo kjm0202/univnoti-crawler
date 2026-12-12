@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sources from '../sources.json' with { type: 'json' };
 import examples from '../examples/notices.json' with { type: 'json' };
-import { parseList, publicationDate, schoolURL } from '../src/parser.js';
+import { parseList, parsePage, publicationDate, schoolURL } from '../src/parser.js';
 import { readSource } from '../src/fetch.js';
 import { validateSources } from '../src/pipeline.js';
 
@@ -81,6 +81,37 @@ test('pinned posts do not hide newer rows and duplicate positions map to a singl
     () => parseList(ajou, fixture('categories.html').replace('분류', '삭제')),
     /missing_category/
   );
+});
+
+test('title fields exclude mobile authors, dates, view counts and new badges', () => {
+  for (const [id, titles] of [
+    ['hit_academic', ['모의 학사 공지']],
+    ['kau_main', ['모의 일반공지 102', '모의 일반공지 101']],
+    ['hannam_main', ['모의 공지']],
+  ]) {
+    const body = fixture(id + '.html');
+    const items = parseList(source(id), body);
+    assert.deepEqual(items.map(({ title }) => title), titles);
+    assert.ok(items.every(({ published_at }) => /^2026-12-1[12]$/.test(published_at)));
+  }
+  const hannam = fixture('hannam_main.html').replace('모의 공지<span', 'NEW 모의 공지<span');
+  assert.equal(parseList(source('hannam_main'), hannam)[0].title, 'NEW 모의 공지');
+});
+
+test('numbered pagination accepts only the next page with the observed fixed query', () => {
+  const config = {
+    ...ajou,
+    url: ajou.url + '?mode=list',
+    pagination: { container: '.pages', next: 'a', parameter: 'article.offset', first: 0, step: 10, numbered: true },
+  };
+  validateSources([config]);
+  const pager = '<nav class="pages"><a href="?mode=list&amp;article.offset=10">2</a>' +
+    '<a href="?mode=list&amp;article.offset=20">3</a></nav>';
+  const html = fixture('categories.html') + pager;
+  assert.equal(parsePage(config, html).nextUrl, config.url + '&article.offset=10');
+  assert.throws(() => parsePage(config, html.replace(pager, pager.replace('offset=10', 'offset=100'))), /bad_page_url/);
+  assert.throws(() => parsePage(config, html.replace('pages', 'another')), /pagination_changed/);
+  assert.throws(() => validateSources([{ ...config, pagination: { ...config.pagination, parameter: 'mode' } }]), /bad_pagination/);
 });
 
 test('one campus notice can target two topics and common is independently selectable', () => {
@@ -169,6 +200,14 @@ test('script-only university links are reconstructed from fixed routes without e
     assert.equal(notice.published_at, '2026-12-02');
   }
   assert.throws(() => parseList(source('gnu_main'), table('<a data-id="file/">x</a>')), /missing_id/);
+  for (const [id, anchor] of [
+    ['knu_main', `<a onclick="doRead('133','000','1','row'); logout();">제목</a>`],
+    ['hanbat_main', `<a onclick="fn_search_detail('B1234'); download();">제목</a>`],
+    ['khu_main', `<a href="javascript:view('123','x');"><span class="txtBox01">서울</span>제목</a>`],
+    ['jbnu_main', `<a onclick="fn_delete(); pf_DetailMove('123')">제목</a>`],
+  ]) {
+    assert.throws(() => parseList(source(id), table(anchor)), /missing_id/, id);
+  }
 });
 
 test('reject external destinations, attachment URLs, credentials and unsupported transports', () => {
@@ -183,7 +222,10 @@ test('reject external destinations, attachment URLs, credentials and unsupported
     '/read/document.hwp',
     '/download.do?id=123',
     '?mode=fdn&id=3',
+    '?mode=view&MODE=delete&id=3',
+    '?mode=login&id=3',
     '/a%2epdf',
+    '?page=2',
   ]) {
     assert.throws(() => parseList(ajou, table('<a href="' + link + '">제목</a>')), undefined, link);
   }

@@ -4,7 +4,7 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { ProxyAgent, fetch as proxyFetch } from 'undici';
 import sources from '../sources.json' with { type: 'json' };
 import { readInventory, validateCatalog } from './catalog.js';
-import { readSource } from './fetch.js';
+import { protectSchoolRequests, readSource } from './fetch.js';
 import { runPipeline } from './pipeline.js';
 import { SourceError } from './parser.js';
 
@@ -61,7 +61,7 @@ async function main([mode, id]) {
     if (mode === '--preview') {
       const source = sources.find((s) => s.id === id);
       if (!source || !fetcher) throw new SourceError('preview_requires_source_and_proxy');
-      const { items, bytes } = await readSource(source, {}, fetcher);
+      const { items, bytes } = await readSource(source, {}, protectSchoolRequests(fetcher));
       console.log({ source: id, bytes, count: items.length });
     } else if (mode === '--run') {
       await run(fetcher);
