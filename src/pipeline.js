@@ -1,0 +1,289 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { schoolURL, SourceError } from './parser.js';
+import { readSource } from './fetch.js';
+
+const validId = (value) => typeof value === 'string' && /^[a-z0-9_-]{1,80}$/.test(value);
+const label = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 128;
+
+export function validateSources(sources) {
+  const ids = new Set(),
+    channels = new Set();
+  if (!Array.isArray(sources) || !sources.length) throw new SourceError('no_sources');
+  for (const source of sources) {
+    const { id, channels: list, adapter, group, allowed_hosts: hosts } = source;
+    if (
+      !validId(id) ||
+      ids.has(id) ||
+      !Array.isArray(list) ||
+      !list.length ||
+      !label(source.university_id) ||
+      !label(source.label) ||
+      !Array.isArray(hosts) ||
+      !hosts.length ||
+      !hosts.every((h) => /^(?:[a-z0-9-]+\.)+(kr|edu|ac)$/.test(h)) ||
+      !['rss', 'html'].includes(adapter) ||
+      ![undefined, 'campus', 'category'].includes(group) ||
+      (!group && list.length > 1) ||
+      (group && adapter !== 'html') ||
+      !URL.canParse(source.url) ||
+      (source.board_url && !URL.canParse(source.board_url))
+    ) {
+      throw new SourceError('bad_source');
+    }
+    schoolURL(source, source.url);
+    if (source.board_url) schoolURL(source, source.board_url);
+    if (
+      (group === 'campus' && (!list.some((c) => !c.campus && c.label === '공통') || list.length > 5)) ||
+      (group === 'category' && !list.some((c) => c.label === '기타')) ||
+      new Set(list.map((c) => c.label)).size !== list.length
+    ) {
+      throw new SourceError('invalid_group');
+    }
+    ids.add(id);
+    for (const channel of list) {
+      if (
+        !validId(channel.id) ||
+        channels.has(channel.id) ||
+        !label(channel.label) ||
+        !label(channel.category) ||
+        (channel.campus != null && !label(channel.campus))
+      ) {
+        throw new SourceError('bad_channel');
+      }
+      channels.add(channel.id);
+    }
+  }
+  return { sources: ids.size, channels: channels.size };
+}
+
+async function rpc(db, name, args) {
+  const { data, error } = await db.rpc(name, args);
+  if (error) throw new Error('database_error');
+  return data;
+}
+
+// Group by host, not by board. A university with eight lists never gets a burst of eight requests.
+export async function collect({
+  sources,
+  db,
+  fetcher,
+  wait = delay,
+  log = console.log,
+  collectUntil = Infinity,
+}) {
+  const approvals = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await db
+      .from('crawl_sources')
+      .select('id,url,allowed_hosts,etag,last_modified,retry_at,last_checked_at')
+      .eq('active', true)
+      .order('id')
+      .range(offset, offset + 499);
+    if (error) throw new Error('source_read_failed');
+    approvals.push(...data);
+    if (data.length < 500) break;
+  }
+  // During outages, give unseen and least recently checked lists priority on the next run.
+  approvals.sort((a, b) => (Date.parse(a.last_checked_at) || 0) - (Date.parse(b.last_checked_at) || 0));
+  const configs = new Map(sources.map((src) => [src.id, src]));
+  const groups = new Map();
+  let failed = 0,
+    checked = 0,
+    queued = 0;
+  for (const state of approvals) {
+    if (Date.parse(state.retry_at) > Date.now()) continue;
+    const source = configs.get(state.id);
+    // A changed endpoint needs catalog sync and explicit reapproval before it is contacted.
+    if (
+      !source ||
+      source.url !== state.url ||
+      JSON.stringify(source.allowed_hosts) !== JSON.stringify(state.allowed_hosts)
+    ) {
+      failed++;
+      log({ id: state.id, reason: 'source_mismatch' });
+      continue;
+    }
+    const host = new URL(source.url).hostname;
+    if (!groups.has(host)) groups.set(host, []);
+    groups.get(host).push({ source, state });
+  }
+  const jobs = groups.values();
+  let timedOut = false;
+  async function worker() {
+    for (const group of jobs) {
+      for (const [index, { source, state }] of group.entries()) {
+        if (index) await wait(1000);
+        if (Date.now() >= collectUntil) {
+          timedOut = true;
+          return;
+        }
+        const id = source.id;
+        const start = Date.now();
+        try {
+          const page = await readSource(source, state, fetcher, wait);
+          let created = 0;
+          if (page.unchanged) {
+            await rpc(db, 'mark_source_unchanged', { p_source_id: id });
+          } else {
+            created = await rpc(db, 'ingest_source', {
+              p_source_id: id,
+              p_items: page.items,
+              p_etag: page.etag,
+              p_last_modified: page.last_modified,
+            });
+          }
+          queued += created;
+          checked++;
+          log({
+            id,
+            bytes: page.bytes,
+            ms: Date.now() - start,
+            items: page.items?.length ?? 0,
+            queued: created,
+          });
+        } catch (error) {
+          failed++;
+          const reason = error instanceof SourceError ? error.message : 'ingest_failed';
+          log({ id, reason, ms: Date.now() - start });
+          try {
+            await rpc(db, 'report_source_failure', { p_source_id: id, p_reason: reason });
+          } catch {
+            log({ id, reason: 'failure_report_error' });
+          }
+          if (['blocked', 'rate_limited'].includes(reason)) break;
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, groups.size) }, worker));
+  if (timedOut) {
+    failed++;
+    log({ reason: 'collection_budget_exhausted' });
+  }
+  return { failed, checked, queued };
+}
+
+function truncate(value, maxChars) {
+  return [...value].slice(0, maxChars).join('');
+}
+
+export function buildMessage({ notice_id, title, school_name, board_name, channel_ids }) {
+  const ids = [...new Set(channel_ids)];
+  if (ids.length < 1 || ids.length > 5 || !ids.every(validId) || !/^\d+$/.test(String(notice_id))) {
+    throw new SourceError('bad_target');
+  }
+  const topics = ids.map((id) => 'univ_' + id);
+  const target =
+    topics.length === 1
+      ? { topic: topics[0] }
+      : { condition: topics.map((name) => "'" + name + "' in topics").join(' || ') };
+  const tag = 'notice-' + notice_id;
+  // Do not expose a title containing a likely personal number or address on the lock screen.
+  const display = /[\w.+-]+@|\d{7,}|01\d[ .-]\d{3,4}[ .-]\d{4}|\d{6}-\d{7}/.test(title)
+    ? '새 공지가 등록되었습니다.'
+    : title;
+  const result = {
+    ...target,
+    data: { notice_id: String(notice_id) },
+    notification: {
+      title: truncate([school_name, board_name].filter(Boolean).join(' · '), 64),
+      body: truncate(display, 160),
+    },
+    android: { priority: 'high', notification: { tag } },
+    apns: {
+      headers: { 'apns-push-type': 'alert', 'apns-priority': '10', 'apns-collapse-id': tag },
+      payload: { aps: { sound: 'default' } },
+    },
+  };
+  if (Buffer.byteLength(JSON.stringify(result)) > 1800)
+    result.notification.body = '새 공지가 등록되었습니다.';
+  return result;
+}
+
+async function acknowledge(db, id, error, wait) {
+  // Retry the database acknowledgement only. The push may already be accepted.
+  for (let i = 0; ; i++) {
+    try {
+      await rpc(db, 'finish_notification', { p_notice_id: id, p_error: error });
+      return;
+    } catch {
+      if (i === 2) throw new Error('ack_failed');
+      await wait(250 * 2 ** i);
+    }
+  }
+}
+
+export async function deliver({ db, messaging, wait = delay }) {
+  const pending = await rpc(db, 'pending_notifications', { p_limit: 200 });
+  let failed = 0,
+    sent = 0;
+  for (let start = 0; start < pending.length; start += 25) {
+    const batch = pending.slice(start, start + 25);
+    const valid = [],
+      outcomes = new Map();
+    for (const item of batch) {
+      try {
+        valid.push({ item, message: buildMessage(item) });
+      } catch {
+        outcomes.set(item.notice_id, 'bad_message');
+      }
+    }
+    if (valid.length) {
+      let responses;
+      try {
+        ({ responses } = await messaging.sendEach(valid.map((v) => v.message)));
+      } catch {
+        responses = [];
+      }
+      for (const [i, { item }] of valid.entries()) {
+        const response = responses[i];
+        outcomes.set(item.notice_id, response?.success ? null : 'fcm_error');
+      }
+    }
+    // Keep database connections bounded and finish all acknowledgements before releasing the lease.
+    for (let i = 0; i < batch.length; i += 5) {
+      const results = await Promise.allSettled(
+        batch.slice(i, i + 5).map(async ({ notice_id }) => {
+          const error = outcomes.get(notice_id);
+          await acknowledge(db, notice_id, error, wait);
+          if (error) failed++;
+          else sent++;
+        })
+      );
+      if (results.some((v) => v.status === 'rejected')) throw new Error('ack_failed');
+    }
+  }
+  return { sent, failed };
+}
+
+export async function runPipeline(args) {
+  const { db, fetcher, log = console.log } = args;
+  const p_owner = randomUUID();
+  if (!(await rpc(db, 'acquire_crawler_lease', { p_owner }))) return { skipped: true, failed: 0 };
+  try {
+    let collection = { failed: 1, queued: 0, checked: 0 };
+    if (fetcher) {
+      try {
+        collection = await collect(args);
+      } catch {
+        log({ reason: 'collection_unavailable' });
+      }
+    } else {
+      log({ reason: 'proxy_unavailable' });
+    }
+    // Subscription changes are handled on demand by the app's Edge Function.
+    // Drain outstanding retries before sending, including when the school network is down.
+    const { data, error } = await db.functions.invoke('sync-topics', { body: {} });
+    if (error || !data?.ok) throw new Error('topic_sync_failed');
+    const delivery = await deliver(args);
+    return {
+      checked: collection.checked,
+      queued: collection.queued,
+      sent: delivery.sent,
+      failed: collection.failed + (data.failed ?? 0) + delivery.failed,
+    };
+  } finally {
+    await rpc(db, 'release_crawler_lease', { p_owner });
+  }
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "ok_general",
+    "university_id": "충청대학교",
+    "label": "일반공지",
+    "url": "https://www.ok.ac.kr/www/selectBbsNttList.do?bbsNo=32&key=5164",
+    "allowed_hosts": [
+      "www.ok.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "ok_general",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "postech_main",
+    "university_id": "포항공과대학교",
+    "label": "공지사항",
+    "url": "https://www.postech.ac.kr/kor/newscenter/notice.do",
+    "allowed_hosts": [
+      "www.postech.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "postech_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  }
+]

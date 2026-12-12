@@ -1,0 +1,38 @@
+[
+  {
+    "id": "handong_main",
+    "university_id": "한동대학교",
+    "label": "대학 공지",
+    "url": "https://www.handong.edu/kor/square/notice/bbs/college/",
+    "allowed_hosts": [
+      "www.handong.edu"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "handong_main",
+        "label": "대학 공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "wise_general",
+    "university_id": "동국대학교(WISE)",
+    "label": "일반공지",
+    "url": "https://wise.dongguk.ac.kr/article/generalnotice/list",
+    "allowed_hosts": [
+      "wise.dongguk.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "wise_general",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  }
+]

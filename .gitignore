@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+coverage/
+
+*.log
+.DS_Store
+*.local.*
+*.pem
+*.p8
+*.p12
+*service-account*.json
+*adminsdk*.json
+.check.mjs

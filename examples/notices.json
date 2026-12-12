@@ -1,0 +1,116 @@
+[
+  {
+    "board_id": "kangwon_chuncheon",
+    "title": "가상 공지 1",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.kangwon.ac.kr/univnoti-example/1"
+  },
+  {
+    "board_id": "ajou_academic",
+    "title": "가상 공지 2",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.ajou.ac.kr/univnoti-example/2"
+  },
+  {
+    "board_id": "ajou_scholarship",
+    "title": "가상 공지 3",
+    "published_at": "2026-12-08",
+    "original_url": "https://www.ajou.ac.kr/univnoti-example/3"
+  },
+  {
+    "board_id": "ajou_academic",
+    "title": "가상 공지 4",
+    "published_at": "2026-12-08",
+    "original_url": "https://www.ajou.ac.kr/univnoti-example/4"
+  },
+  {
+    "board_id": "gist_main",
+    "title": "가상 공지 5",
+    "published_at": "2026-10-28",
+    "original_url": "https://www.gist.ac.kr/univnoti-example/5"
+  },
+  {
+    "board_id": "dit_main",
+    "title": "가상 공지 6",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.dit.ac.kr/univnoti-example/6"
+  },
+  {
+    "board_id": "pusan_main",
+    "title": "가상 공지 7",
+    "published_at": "2026-12-10",
+    "original_url": "https://www.pusan.ac.kr/univnoti-example/7"
+  },
+  {
+    "board_id": "dcatholic_main",
+    "title": "가상 공지 8",
+    "published_at": null,
+    "original_url": "https://www.dcatholic.ac.kr/univnoti-example/8"
+  },
+  {
+    "board_id": "pro_main",
+    "title": "가상 공지 9",
+    "published_at": "2026-12-04",
+    "original_url": "https://www2.pro.ac.kr/univnoti-example/9"
+  },
+  {
+    "board_id": "ulsan_main",
+    "title": "가상 공지 10",
+    "published_at": "2026-09-14",
+    "original_url": "https://www.ulsan.ac.kr/univnoti-example/10"
+  },
+  {
+    "board_id": "inu_general",
+    "title": "가상 공지 11",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.inu.ac.kr/univnoti-example/11"
+  },
+  {
+    "board_id": "scnu_main",
+    "title": "가상 공지 12",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.scnu.ac.kr/univnoti-example/12"
+  },
+  {
+    "board_id": "jejunu_class",
+    "title": "가상 공지 13",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.jejunu.ac.kr/univnoti-example/13"
+  },
+  {
+    "board_id": "jejunu_general",
+    "title": "가상 공지 14",
+    "published_at": "2026-12-09",
+    "original_url": "https://www.jejunu.ac.kr/univnoti-example/14"
+  },
+  {
+    "board_id": "kongju_common",
+    "title": "가상 공지 15",
+    "published_at": "2026-07-07",
+    "original_url": "https://www.kongju.ac.kr/univnoti-example/15"
+  },
+  {
+    "board_id": "kongju_common",
+    "title": "가상 공지 16",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.kongju.ac.kr/univnoti-example/16"
+  },
+  {
+    "board_id": "kongju_yesan",
+    "title": "가상 공지 17",
+    "published_at": "2026-12-11",
+    "original_url": "https://www.kongju.ac.kr/univnoti-example/17"
+  },
+  {
+    "board_id": "ok_general",
+    "title": "가상 공지 18",
+    "published_at": "2026-12-09",
+    "original_url": "https://www.ok.ac.kr/univnoti-example/18"
+  },
+  {
+    "board_id": "postech_main",
+    "title": "가상 공지 19",
+    "published_at": "2026-12-09",
+    "original_url": "https://www.postech.ac.kr/univnoti-example/19"
+  }
+]
