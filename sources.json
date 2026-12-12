@@ -1179,5 +1179,203 @@
         "campus": null
       }
     ]
+  },
+  {
+    "id": "mju_academic",
+    "university_id": "명지대학교",
+    "label": "학사공지",
+    "url": "https://www.mju.ac.kr/mjukr/257/subview.do",
+    "allowed_hosts": [
+      "www.mju.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "mju_academic",
+        "label": "학사공지",
+        "category": "학사",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "yeonsung_main",
+    "university_id": "연성대학교",
+    "label": "일반공지",
+    "url": "https://www.yeonsung.ac.kr/bbs/ko/78/artclList.do",
+    "allowed_hosts": [
+      "www.yeonsung.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "yeonsung_main",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "kau_main",
+    "university_id": "한국항공대학교",
+    "label": "일반공지",
+    "url": "https://www.kau.ac.kr/kaulife/notice.php",
+    "allowed_hosts": [
+      "www.kau.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "kau_main",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "hit_academic",
+    "university_id": "대전보건대학교",
+    "label": "학사공지",
+    "url": "https://www.hit.ac.kr/life_college_notice",
+    "allowed_hosts": [
+      "www.hit.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "hit_academic",
+        "label": "학사공지",
+        "category": "학사",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "seowon_main",
+    "university_id": "서원대학교",
+    "label": "공지사항",
+    "url": "https://www.seowon.ac.kr/seowon/435/subview",
+    "allowed_hosts": [
+      "www.seowon.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "seowon_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "kaist_academic",
+    "university_id": "한국과학기술원",
+    "label": "학사공지",
+    "url": "https://www.kaist.ac.kr/kr/html/footer/0802.html?mode=L",
+    "allowed_hosts": [
+      "www.kaist.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "kaist_academic",
+        "label": "학사공지",
+        "category": "학사",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "hallym_main",
+    "university_id": "한림대학교",
+    "label": "일반공지",
+    "url": "https://www.hallym.ac.kr/hallym/1136/subview..do",
+    "allowed_hosts": [
+      "www.hallym.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "hallym_main",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "uu_main",
+    "university_id": "위덕대학교",
+    "label": "공지사항",
+    "url": "https://www.uu.ac.kr/home/uu_notice_01",
+    "allowed_hosts": [
+      "www.uu.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "uu_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "kmcu_main",
+    "university_id": "계명문화대학교",
+    "label": "공지사항",
+    "url": "https://www.kmcu.ac.kr/kr/index.php?mode=list&pCode=notice",
+    "allowed_hosts": [
+      "www.kmcu.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "kmcu_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "sc_main",
+    "university_id": "수성대학교",
+    "label": "공지사항",
+    "url": "https://www.sc.ac.kr/list/notice/",
+    "allowed_hosts": [
+      "www.sc.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "sc_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "dongseo_main",
+    "university_id": "동서대학교",
+    "label": "공지사항",
+    "url": "https://www.dongseo.ac.kr/kr/?pCode=MN2000191",
+    "allowed_hosts": [
+      "www.dongseo.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "dongseo_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
   }
 ]
