@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "data": [
+    {
+      "idx": 900001,
+      "board_IDX": 161,
+      "board_TYPE": "Y",
+      "board_MODE": "01",
+      "title": "합성 게시글 첫째",
+      "credate": "2026-12-14 09:15:00"
+    },
+    {
+      "idx": 900002,
+      "board_IDX": 161,
+      "board_TYPE": "Y",
+      "board_MODE": "01",
+      "title": "합성 게시글 둘째",
+      "credate": "2026-12-13 09:15:00"
+    }
+  ]
+}

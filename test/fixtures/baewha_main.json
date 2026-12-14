@@ -1,0 +1,14 @@
+{
+  "resultCode": "0",
+  "resultMsg": "합성 응답",
+  "paginationInfo": { "currentPageNo": 1, "firstRecordIndex": 0, "totalRecordCount": 5, "recordCountPerPage": 15 },
+  "noticeList": [
+    { "BS_IDX": 707, "B_IDX": 8002, "SUBJECT": "예시 대학 공지", "WRITE_DATE2": "2026-12-14", "DEL_YN": "N", "MOD_DATE": "2099-01-01" }
+  ],
+  "resultList": [
+    { "BS_IDX": "707", "B_IDX": "8002", "SUBJECT": "예시 대학 공지", "WRITE_DATE2": "2026-12-14", "DEL_YN": "N" },
+    { "BS_IDX": "707", "B_IDX": "8001", "SUBJECT": "예시 행사 안내", "WRITE_DATE2": "2026-12-13", "DEL_YN": "N", "SECRET_YN": null, "REMARK": "무시하는 합성 본문: 접근이 차단되었습니다" },
+    { "BS_IDX": "707", "B_IDX": "8000", "SUBJECT": "비공개 합성 글", "WRITE_DATE2": "2026-12-12", "DEL_YN": "N", "SECRET_YN": "Y" },
+    { "BS_IDX": "707", "B_IDX": "7999", "SUBJECT": "삭제된 합성 글", "WRITE_DATE2": "2026-12-11", "DEL_YN": "Y" }
+  ]
+}

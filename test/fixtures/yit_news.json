@@ -1,0 +1,36 @@
+{
+  "totalRecordCount": 4,
+  "recordCountPerPage": 10,
+  "list": [
+    {
+      "SJ": "합성 공지 테스트 A",
+      "BBS_SN": "900000001",
+      "SRT": "1000",
+      "SECRET_AT": "N",
+      "REG_DT": "2025.11.10"
+    },
+    {
+      "SJ": "합성 공지 테스트 B",
+      "BBS_SN": "900000002",
+      "SRT": "1000",
+      "SECRET_AT": "N",
+      "REG_DT": "2025.11.10"
+    },
+    {
+      "SJ": "합성 공지 테스트 A",
+      "BBS_SN": "900000001",
+      "SRT": "2000",
+      "SECRET_AT": "N",
+      "REG_DT": "2025.11.10"
+    },
+    {
+      "SJ": "합성 비공개",
+      "BBS_SN": "900000003",
+      "SRT": "3000",
+      "SECRET_AT": "Y",
+      "REG_DT": "2025.11.10"
+    }
+  ],
+  "currentPageNo": 1,
+  "jsFunction": "linkPage"
+}

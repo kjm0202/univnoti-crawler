@@ -27,7 +27,10 @@ const university = '한림대학교';
 
 test('all crawler IDs are in the official directory, coverage excludes unconfigured schools', () => {
   const stats = validateCatalog(inventory, sources);
-  assert.equal(stats.total, 359);
+  assert.equal(stats.total, 403);
+  assert.equal([...inventory.values()].filter(school => school.type === '대학').length, 222);
+  assert.equal([...inventory.values()].filter(school => school.type === '전문대학').length, 137);
+  assert.equal([...inventory.values()].filter(school => school.type === '대학원대학').length, 44);
   assert.equal(stats.total, stats.configured + stats.missing.length);
   assert.ok(stats.configured > 0 && stats.configured < stats.total);
   assert.ok(!stats.missing.includes('가천대학교'));
@@ -48,6 +51,20 @@ test('a rejected list cannot be reintroduced by changing query parameters', () =
     () => makeDraft(blockedInventory, university, 'hallym_main', 'https://www.hallym.ac.kr/list?page=2'),
     /blocked_list_path/
   );
+});
+
+test('only the exact reverified Kumoh public list is exempt from the denied path guard', () => {
+  const school = '국립금오공과대학교';
+  const url = 'https://www.kumoh.ac.kr/ko/sub06_01_01_03.do';
+  const blocked = new Map(inventory);
+  blocked.set(school, { ...inventory.get(school), review: '차단 안내', reviewedUrl: url });
+  assert.doesNotThrow(() => makeDraft(blocked, school, 'kumoh_reverified', url));
+  assert.throws(() => makeDraft(blocked, school, 'kumoh_reverified', url + '?page=2'), /blocked_list_path/);
+  const other = 'https://www.kumoh.ac.kr/ko/sub06_01_01_04.do';
+  blocked.set(school, { ...blocked.get(school), reviewedUrl: other });
+  assert.throws(() => makeDraft(blocked, school, 'kumoh_reverified', other), /blocked_list_path/);
+  blocked.set(university, { ...inventory.get(university), domain: 'kumoh.ac.kr', review: '차단 안내', reviewedUrl: url });
+  assert.throws(() => makeDraft(blocked, university, 'kumoh_reverified', url), /blocked_list_path/);
 });
 
 test('regional readiness accounts for every school once and highlights shared, missing, and blocked sites', () => {
@@ -125,7 +142,7 @@ test('command can list regional backlog and check an existing list offline', () 
   const script = fileURLToPath(new URL('../src/catalog.js', import.meta.url));
   const invoke = (...args) =>
     execFileSync(process.execPath, [script, ...args], { encoding: 'utf8', stdio: 'pipe' });
-  assert.match(invoke('summary'), /359곳/);
+  assert.match(invoke('summary'), /403곳/);
   assert.match(invoke('test', 'ajou_main', fileURLToPath(html)), /ajou_job/);
   const backlog = invoke('missing', '제주').trim().split('\n').slice(1);
   assert.ok(backlog.every((row) => row.split('\t')[1] === '제주'));

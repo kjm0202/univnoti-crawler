@@ -1,0 +1,82 @@
+[
+  {
+    "university_id": "총신대학교",
+    "from_domain": "chongshin.ac.kr",
+    "host": "www.csu.ac.kr",
+    "source_url": "https://www.chongshin.ac.kr/",
+    "target_url": "https://www.csu.ac.kr/",
+    "checked_at": "2026-12-14T02:58:40Z"
+  },
+  {
+    "university_id": "수원여자대학교",
+    "from_domain": "swc.ac.kr",
+    "host": "www.swwu.ac.kr",
+    "source_url": "https://www.swc.ac.kr/robots.txt",
+    "target_url": "https://www.swwu.ac.kr/robots.txt",
+    "checked_at": "2026-12-14T04:29:21.798Z"
+  },
+  {
+    "university_id": "중앙승가대학교",
+    "from_domain": "admission.sangha.ac.kr",
+    "host": "www.sangha.ac.kr",
+    "source_url": "https://admission.sangha.ac.kr/robots.txt",
+    "target_url": "https://www.sangha.ac.kr/robots.txt",
+    "checked_at": "2026-12-14T04:58:53.012Z"
+  },
+  {
+    "university_id": "부산예술대학교",
+    "from_domain": "busanarts.ac.kr",
+    "host": "www.pia.ac.kr",
+    "source_url": "https://www.busanarts.ac.kr/",
+    "target_url": "https://www.pia.ac.kr/page/main/index.php",
+    "checked_at": "2026-12-14T08:26:05.544Z"
+  },
+  {
+    "university_id": "충북대학교",
+    "from_domain": "chungbuk.ac.kr",
+    "host": "www.cbnu.ac.kr",
+    "source_url": "https://www.chungbuk.ac.kr/",
+    "target_url": "https://www.cbnu.ac.kr/",
+    "checked_at": "2026-12-14T05:05:34.513317Z"
+  },
+  {
+    "university_id": "충북대학교",
+    "from_domain": "chungbuk.ac.kr",
+    "host": "ipsi.cbnu.ac.kr",
+    "source_url": "https://www.chungbuk.ac.kr/",
+    "target_url": "https://ipsi.cbnu.ac.kr/",
+    "checked_at": "2026-12-14T08:53:28.021Z"
+  },
+  {
+    "university_id": "충북대학교",
+    "from_domain": "chungbuk.ac.kr",
+    "host": "oia.cbnu.ac.kr",
+    "source_url": "https://www.chungbuk.ac.kr/",
+    "target_url": "https://oia.cbnu.ac.kr/home/main.do",
+    "checked_at": "2026-12-14T08:53:28.374Z"
+  },
+  {
+    "university_id": "국립경국대학교",
+    "from_domain": "andong.ac.kr",
+    "host": "www.gknu.ac.kr",
+    "source_url": "https://www.andong.ac.kr/",
+    "target_url": "https://www.gknu.ac.kr/main/index.do",
+    "checked_at": "2026-12-14T08:56:12.034Z"
+  },
+  {
+    "university_id": "남서울대학교",
+    "from_domain": "nsu.ac.kr",
+    "host": "www.namseoul.net",
+    "source_url": "https://nsu.ac.kr/",
+    "target_url": "https://www.namseoul.net/mainIntro/intro.do",
+    "checked_at": "2026-12-14T08:53:57.780Z"
+  },
+  {
+    "university_id": "전남대학교",
+    "from_domain": "chonnam.ac.kr",
+    "host": "www.jnu.ac.kr",
+    "source_url": "https://www.chonnam.ac.kr/",
+    "target_url": "https://www.jnu.ac.kr/",
+    "checked_at": "2026-12-14T08:40:24.957Z"
+  }
+]

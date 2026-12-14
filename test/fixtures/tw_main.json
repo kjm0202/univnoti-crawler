@@ -1,0 +1,14 @@
+{
+  "resultCode": "0",
+  "resultMsg": "합성 응답",
+  "paginationInfo": { "currentPageNo": 1, "firstRecordIndex": 0, "totalRecordCount": 5, "recordCountPerPage": 15 },
+  "noticeList": [
+    { "BS_IDX": "8", "B_IDX": "7002", "SUBJECT": "예시 &amp; 공지", "WRITE_DATE2": "2026-12-14", "DEL_YN": "N", "MOD_DATE": "2099-01-01", "REMARK": "저장하지 않는 합성 본문" }
+  ],
+  "resultList": [
+    { "BS_IDX": "8", "B_IDX": "7002", "SUBJECT": "예시 &amp; 공지", "WRITE_DATE2": "2026-12-14", "DEL_YN": "N" },
+    { "BS_IDX": "8", "B_IDX": "7001", "SUBJECT": "예시 행사 안내", "WRITE_DATE2": "2026-12-13", "DEL_YN": "N", "SECRET_YN": "N", "IP_ADDR": "synthetic-not-an-address" },
+    { "BS_IDX": "8", "B_IDX": "7000", "SUBJECT": "비공개 합성 글", "WRITE_DATE2": "2026-12-12", "DEL_YN": "N", "SECRET_YN": "Y" },
+    { "BS_IDX": "8", "B_IDX": "6999", "SUBJECT": "삭제된 합성 글", "WRITE_DATE2": "2026-12-11", "DEL_YN": "Y" }
+  ]
+}

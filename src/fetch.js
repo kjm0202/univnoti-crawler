@@ -1,13 +1,19 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import robotsParser from 'robots-parser';
 import { mergeNotices, parsePage, publicationDate, schoolURL, SourceError } from './parser.js';
+import { sourceRequestOptions } from './source-request.js';
+import { isRound6B5JsonSource } from './round6-b5-layouts.js';
+import { isReviewedFormJsonSource } from './form-layouts.js';
+import { completeMetadata, metadataContext } from './detail-metadata.js';
+import { hasBlockedRobotsContent, hasBlockedDirectMissingRobotsContent, hasRobotsDirective, isReviewedErrorRedirect, isReviewedMissingRobots } from './reviewed-robots.js';
 
 const maxBytes = 2_000_000;
 const agent = 'UnivNoti';
 const userAgent = agent + '/1.0 (university notice list reader)';
 
-async function decodeBody(response, limit = maxBytes) {
+async function readBytes(response, limit) {
   // Limit decompressed input even if the server omits or misstates Content-Length.
+  if (!response.body) return Buffer.alloc(0);
   const chunks = [];
   let bytes = 0;
   for await (const chunk of response.body) {
@@ -15,14 +21,58 @@ async function decodeBody(response, limit = maxBytes) {
     if (bytes > limit) throw new SourceError('too_large');
     chunks.push(chunk);
   }
-  const data = Buffer.concat(chunks);
+  return Buffer.concat(chunks);
+}
+
+function decodeBytes(response, data) {
   const header = response.headers.get('content-type') ?? '';
   const charset = /charset\s*=\s*["']?(euc-kr|ks_c_5601-1987|cp949)/i;
   const encoding = charset.test(header) || charset.test(data.toString('ascii', 0, 1024)) ? 'euc-kr' : 'utf-8';
   try {
-    return { body: new TextDecoder(encoding, { fatal: true }).decode(data), bytes };
+    return { body: new TextDecoder(encoding, { fatal: true }).decode(data), bytes: data.length };
   } catch {
     throw new SourceError('bad_encoding');
+  }
+}
+
+export async function decodeBody(response, limit = maxBytes) {
+  return decodeBytes(response, await readBytes(response, limit));
+}
+
+function explicitPolicy(directives) {
+  return /^[\t ]*user-agent[\t ]*:/im.test(directives) &&
+    /^[\t ]*(?:allow|disallow)[\t ]*:/im.test(directives) &&
+    directives.split(/\r\n?|\n/).every((line) => !line.trim() ||
+      /^[\t ]*(?:user-agent|allow|disallow|crawl-delay|request-rate|sitemap|host)[\t ]*:[^\r\n]*$/i.test(line));
+}
+
+function normalizePlainPolicyMarkers(body, mediaType) {
+  if (mediaType !== 'text/plain') return body;
+  // One legacy server places a pair of standalone HTML comment markers around
+  // part of its plaintext rules. Keep every rule both inside and outside them;
+  // HTML markers have no comment semantics in a robots text document.
+  const lines = body.split(/\r\n?|\n/);
+  const starts = [], ends = [];
+  lines.forEach((line, index) => {
+    if (/^[\t ]*<!--[\t ]*$/.test(line)) starts.push(index);
+    if (/^[\t ]*-->[\t ]*$/.test(line)) ends.push(index);
+  });
+  if (starts.length !== 1 || ends.length !== 1 || starts[0] >= ends[0]) return body;
+  const unwrapped = lines.filter((_, index) => index !== starts[0] && index !== ends[0]).join('\n');
+  const directives = unwrapped.replace(/#.*$/gm, '').trim();
+  return explicitPolicy(directives) && !/[<>]/.test(directives) ? unwrapped : body;
+}
+
+async function decodePolicy(response) {
+  const data = await readBytes(response, 524_288);
+  try { return decodeBytes(response, data).body; } catch (error) {
+    if (!(error instanceof SourceError) || error.message !== 'bad_encoding') throw error;
+    // A few older servers encode only their explanatory comments in a legacy
+    // charset. Comments have no policy meaning. Never guess the encoding of a
+    // rule: all remaining bytes must be ASCII and form an explicit known policy.
+    const directives = data.toString('latin1').replace(/#.*$/gm, '').trim();
+    if (!/^[\x00-\x7f]*$/.test(directives) || !explicitPolicy(directives)) throw error;
+    return directives;
   }
 }
 
@@ -31,10 +81,17 @@ function validator(value) {
   return value && /^[\x20-\x7e]{1,256}$/.test(value) ? value : null;
 }
 
-export function protectSchoolRequests(fetcher, wait = delay, until = Infinity) {
+export function protectSchoolRequests(fetcher, wait = delay, until = Infinity, { respectRobots = false } = {}) {
   const hosts = new Map();
 
-  async function request(url, host, options) {
+  function request(url, host, options) {
+    // Serialize dispatch per origin even if callers invoke the wrapper concurrently.
+    const next = host.pending.then(() => requestNow(url, host, options));
+    host.pending = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  async function requestNow(url, host, options) {
     const gap = host.interval - (Date.now() - host.lastRequest);
     if (Date.now() + Math.max(0, gap) >= until) throw new SourceError('collection_budget_exhausted');
     if (gap > 0) await wait(gap);
@@ -55,25 +112,96 @@ export function protectSchoolRequests(fetcher, wait = delay, until = Infinity) {
 
   async function readRobots(origin, host) {
     const url = origin + '/robots.txt';
-    const response = await request(url, host, { headers: { 'User-Agent': userAgent, Accept: 'text/plain' } });
-    if (response.status === 429 || response.headers.has('retry-after')) {
-      await response.body?.cancel();
-      throw new SourceError('rate_limited');
-    }
-    if ([404, 410].includes(response.status)) {
-      await response.body?.cancel();
-      return robotsParser(url, '');
+    let current = url, response, accept = 'text/plain', retried = false, reviewedError = false, hop = 0;
+    const visited = new Set([url]);
+    for (;;) {
+      response = await request(current, host, { headers: { 'User-Agent': userAgent, Accept: accept } });
+      if (response.status === 429 || response.headers.has('retry-after')) {
+        await response.body?.cancel();
+        throw new SourceError('rate_limited');
+      }
+      if ([401, 403, 451].includes(response.status) || response.status >= 500 ||
+          /^\s*attachment\b/i.test(response.headers.get('content-disposition') ?? '')) {
+        await response.body?.cancel();
+        throw new SourceError('robots_unavailable');
+      }
+      if (response.status === 406 && !retried) {
+        const body = await decodePolicy(response);
+        if (hasBlockedRobotsContent(body) || hasRobotsDirective(body)) throw new SourceError('robots_unavailable');
+        // One negotiation retry only, through the same host-delay guard.
+        retried = true;
+        accept = '*/*';
+        continue;
+      }
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      const location = response.headers.get('location');
+      const redirectBody = await decodePolicy(response);
+      if (reviewedError || hasBlockedRobotsContent(redirectBody) || hasRobotsDirective(redirectBody)) {
+        throw new SourceError('robots_unavailable');
+      }
+      let next;
+      try { next = new URL(location, current); } catch { throw new SourceError('robots_unavailable'); }
+      const exactError = current === url && isReviewedErrorRedirect(origin, next);
+      // Some TLS-terminating school proxies emit an HTTP Location for their
+      // policy. Request only the identical path over verified HTTPS, never HTTP.
+      if (next.protocol === 'http:' && next.hostname === new URL(origin).hostname && !next.port) {
+        next.protocol = 'https:';
+      }
+      // Several university CMSs serve the policy from /resources/robots.txt.
+      // Follow only an explicit policy path on the original HTTPS origin. An
+      // Reviewed error endpoints are the only exceptions, and must terminate
+      // in the matching missing-policy response. No login or unrelated host.
+      if (!location || hop >= 5 || next.protocol !== 'https:' || next.origin !== origin ||
+          next.username || next.password || next.search || next.hash ||
+          (!next.pathname.endsWith('/robots.txt') && !exactError) || visited.has(next.href)) {
+        throw new SourceError('robots_unavailable');
+      }
+      reviewedError = exactError;
+      current = next.href;
+      visited.add(current);
+      hop++;
     }
     const mediaType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    if (response.status !== 200 || (mediaType && mediaType !== 'text/plain') ||
-        /^\s*attachment\b/i.test(response.headers.get('content-disposition') ?? '')) {
+    const mislabeledHtml = mediaType === 'text/html';
+    const directMissing = current === url && [404, 410].includes(response.status);
+    if ((response.status !== 200 && !directMissing && !(reviewedError && response.status === 404)) ||
+        (mediaType && mediaType !== 'text/plain' && !mislabeledHtml && !directMissing)) {
       await response.body?.cancel();
       throw new SourceError('robots_unavailable');
     }
-    const { body } = await decodeBody(response, 524_288);
+    const body = normalizePlainPolicyMarkers(await decodePolicy(response), mediaType);
     const directives = body.replace(/#.*$/gm, '').trim();
+    const hasDirectives = hasRobotsDirective(directives);
+    // Real policy directives (including paths such as Disallow: /login) are
+    // policy, not an access wall. Only exclude recognized rule lines when
+    // checking for wall keywords; HTML and all non-policy text stay guarded.
+    const explicit = explicitPolicy(directives) && !/[<>]/.test(directives);
+    // RFC 9309 comments are non-normative, but only exempt them in a
+    // successful explicit policy; arbitrary error/HTML bodies stay guarded.
+    const policyText = response.status === 200 && explicit ? body.replace(/#.*$/gm, '') : body;
+    const nonRuleText = hasDirectives && !/[<>]/.test(directives)
+      ? policyText.replace(/^[\t ]*(?:user-agent|allow|disallow|crawl-delay|request-rate|sitemap|host)[\t ]*:[^\r\n]*$/gim, '')
+      : body;
+    if (directMissing && mislabeledHtml && !hasDirectives
+      ? hasBlockedDirectMissingRobotsContent(body, origin)
+      : hasBlockedRobotsContent(nonRuleText)) throw new SourceError('robots_unavailable');
+    if (!hasDirectives) {
+      if (directMissing || isReviewedMissingRobots(origin, current, response.status, mediaType, body)) {
+        return robotsParser(url, '');
+      }
+      if (reviewedError) throw new SourceError('robots_unavailable');
+    } else if (response.status !== 200 && !explicitPolicy(directives)) {
+      // A genuine policy in a 404 response must never be interpreted as absent.
+      throw new SourceError('robots_unavailable');
+    }
     if (/[<>]|access denied|firewall|forbidden|접근이? 차단되었습니다/i.test(directives) ||
         (directives && !/^[\t ]*user-agent[\t ]*:/im.test(directives))) {
+      throw new SourceError('robots_unavailable');
+    }
+    // Some school servers label a plaintext robots file as HTML. Accept that
+    // mismatch only for an explicit policy made entirely of known directives.
+    // Empty responses and HTML/error pages must never become an allow-all policy.
+    if ((mislabeledHtml || current !== url) && !explicitPolicy(directives)) {
       throw new SourceError('robots_unavailable');
     }
     // Use the longest declared interval when groups or non-standard rate directives disagree.
@@ -92,33 +220,36 @@ export function protectSchoolRequests(fetcher, wait = delay, until = Infinity) {
   return async (url, options) => {
     const { origin } = new URL(url);
     if (!hosts.has(origin)) {
-      const host = { interval: 1000, lastRequest: -Infinity };
-      host.policy = readRobots(origin, host).catch((error) => {
+      const host = { interval: 1000, lastRequest: -Infinity, pending: Promise.resolve() };
+      if (respectRobots) host.policy = readRobots(origin, host).catch((error) => {
         if (error instanceof SourceError) throw error;
         throw new SourceError('robots_unavailable');
       });
       hosts.set(origin, host);
     }
     const host = hosts.get(origin);
-    const robots = await host.policy;
-    if (robots.isAllowed(url, agent) !== true) throw new SourceError('robots_disallowed');
+    if (respectRobots) {
+      const robots = await host.policy;
+      if (robots.isAllowed(url, agent) !== true) throw new SourceError('robots_disallowed');
+    }
     return request(url, host, options);
   };
 }
 
 async function once(source, url, state, fetcher) {
-  const headers = { 'User-Agent': userAgent };
-  if (validator(state.etag)) headers['If-None-Match'] = state.etag;
-  if (validator(state.last_modified)) headers['If-Modified-Since'] = state.last_modified;
+  const options = sourceRequestOptions(source);
+  const headers = { 'User-Agent': userAgent, ...options.headers };
+  if (source.adapter === 'json') headers.Accept = (isReviewedFormJsonSource(source) || isRound6B5JsonSource(source))
+    ? 'application/json, text/javascript, */*; q=0.01'
+    : 'application/json, application/hal+json';
+  if (!source.request && validator(state.etag)) headers['If-None-Match'] = state.etag;
+  if (!source.request && validator(state.last_modified)) headers['If-Modified-Since'] = state.last_modified;
   const response = await fetcher(url, {
+    ...options,
     headers,
     redirect: 'manual',
     signal: AbortSignal.timeout(12_000),
   });
-  if (/\b(noindex|nofollow|none)\b/i.test(response.headers.get('x-robots-tag') ?? '')) {
-    await response.body?.cancel();
-    throw new SourceError('blocked');
-  }
   if (response.status === 429 || response.headers.has('retry-after')) {
     await response.body?.cancel();
     throw new SourceError('rate_limited');
@@ -129,24 +260,28 @@ async function once(source, url, state, fetcher) {
       return { unchanged: true, bytes: 0 };
     }
     if ([401, 403, 451].includes(response.status)) throw new SourceError('blocked');
-    if ([408, 500, 502, 503, 504].includes(response.status)) throw new SourceError('temporarily_unavailable');
+    if (response.status === 408 || (response.status >= 500 && response.status <= 599)) throw new SourceError('temporarily_unavailable');
     throw new SourceError('http_' + response.status);
   }
   const mediaType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   const disposition = response.headers.get('content-disposition') ?? '';
+  const supported = source.adapter === 'json'
+    ? /^(?:application\/json|application\/hal\+json)$/.test(mediaType ?? '') ||
+      (mediaType === 'text/html' && (isReviewedFormJsonSource(source) || isRound6B5JsonSource(source)))
+    : !mediaType || /^(?:text\/(?:html|xml|plain)|application\/(?:xml|rss\+xml|xhtml\+xml))$/.test(mediaType);
   if (
     /^\s*attachment\b/i.test(disposition) ||
-    (mediaType && !/^(?:text\/(?:html|xml|plain)|application\/(?:xml|rss\+xml|xhtml\+xml))$/.test(mediaType))
+    !supported
   ) {
     await response.body?.cancel();
     throw new SourceError('unsupported_content_type');
   }
-  const { body, bytes } = await decodeBody(response);
+  const { body, bytes } = await decodeBody(response, source.max_bytes ?? maxBytes);
   return {
     ...parsePage(source, body, url),
     bytes,
-    etag: validator(response.headers.get('etag')),
-    last_modified: validator(response.headers.get('last-modified')),
+    etag: source.request ? null : validator(response.headers.get('etag')),
+    last_modified: source.request ? null : validator(response.headers.get('last-modified')),
   };
 }
 
@@ -166,7 +301,11 @@ async function readPage(source, url, state, fetcher, wait) {
 
 export async function readSource(source, state, fetcher, wait = delay) {
   const url = schoolURL(source, source.url).href;
-  if (!source.pagination) return readPage(source, url, state, fetcher, wait);
+  const metadata = metadataContext(source);
+  if (!source.pagination) {
+    const page = await readPage(source, url, state, fetcher, wait);
+    return completeMetadata(source, page, fetcher, { decodeBody, userAgent, context: metadata });
+  }
 
   // A first-page validator does not establish that the rest of the list is unchanged.
   const lastSuccess = Date.parse(state.last_success_at);
@@ -176,13 +315,17 @@ export async function readSource(source, state, fetcher, wait = delay) {
   let bytes = 0;
   for (let i = 0; i < 5; i++) {
     const page = await readPage(source, next, {}, fetcher, wait);
-    if (page.items.every(({ canonical_key }) => seen.has(canonical_key))) {
+    const novel = page.items.filter(({ canonical_key }) => !seen.has(canonical_key));
+    if (!novel.length) {
       throw new SourceError('repeated_list_page');
     }
+    await completeMetadata(source, page, fetcher, { decodeBody, userAgent, context: metadata });
     mergeNotices(seen, page.items);
     if (seen.size > 500) throw new SourceError('pagination_limit');
     bytes += page.bytes;
-    if (!cutoff || !page.nextUrl || page.items.every(({ published_at }) => published_at && published_at < cutoff)) {
+    // A recent pinned notice can be repeated on every page. It must not keep
+    // older subsequent pages alive once every newly encountered row is old.
+    if (!cutoff || !page.nextUrl || novel.every(({ published_at }) => published_at && published_at < cutoff)) {
       return { items: [...seen.values()], bytes, etag: null, last_modified: null };
     }
     next = page.nextUrl;

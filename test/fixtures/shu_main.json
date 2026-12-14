@@ -1,0 +1,19 @@
+{
+  "data": {
+    "list": [
+      {
+        "SITE_NO": 2,
+        "BOARD_SEQ": 29,
+        "BBS_SEQ": 10001,
+        "SUBJECT": "모의 &amp; 공지",
+        "WRITE_DATE": "2026.12.11",
+        "WRITE_DT": "2026-12-11 10:00:00.0",
+        "SECRET_YN": "N",
+        "USE_YN": "Y",
+        "LINK_URL_YN": "N",
+        "OPEN_YN": "N",
+        "LVL": 2
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "isSuccess": true,
+  "cnt": 4,
+  "list": [
+    {
+      "boardSeq": "900000001",
+      "title": "합성 공지 테스트 A",
+      "boardId": "BBS00000000000000087",
+      "createDt": "20251110",
+      "secretYn": "N",
+      "useYn": "Y"
+    },
+    {
+      "boardSeq": "900000002",
+      "title": "합성 공지 테스트 B",
+      "boardId": "BBS00000000000000087",
+      "createDt": "20251110",
+      "secretYn": "N",
+      "useYn": "Y"
+    },
+    {
+      "boardSeq": "900000001",
+      "title": "합성 공지 테스트 A",
+      "boardId": "BBS00000000000000087",
+      "createDt": "20251110",
+      "secretYn": "N",
+      "useYn": "Y"
+    },
+    {
+      "boardSeq": "900000003",
+      "title": "합성 비공개",
+      "boardId": "BBS00000000000000087",
+      "createDt": "20251110",
+      "secretYn": "Y",
+      "useYn": "Y"
+    }
+  ]
+}

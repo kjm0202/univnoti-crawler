@@ -1,0 +1,26 @@
+{
+  "data": {
+    "list": [
+      {
+        "BOARD_SEQ": 43,
+        "SITE_NO": 2,
+        "BBS_SEQ": 1171,
+        "SUBJECT": "합성 게시글 첫째",
+        "SECRET_YN": "N",
+        "USE_YN": "Y",
+        "LINK_URL_YN": "N",
+        "WRITE_DATE": "2026-12-14"
+      },
+      {
+        "BOARD_SEQ": 43,
+        "SITE_NO": 2,
+        "BBS_SEQ": 1172,
+        "SUBJECT": "합성 게시글 둘째",
+        "SECRET_YN": "N",
+        "USE_YN": "Y",
+        "LINK_URL_YN": "N",
+        "WRITE_DATE": "2026-12-13"
+      }
+    ]
+  }
+}

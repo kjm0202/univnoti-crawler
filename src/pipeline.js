@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { paginationKey, schoolURL, SourceError } from './parser.js';
 import { protectSchoolRequests, readSource } from './fetch.js';
+import { validateSourceRequest } from './source-request.js';
+import { isDirectoryJsonPagination } from './directory-layouts.js';
 
 const validId = (value) => typeof value === 'string' && /^[a-z0-9_-]{1,80}$/.test(value);
 const label = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 128;
@@ -21,8 +24,9 @@ export function validateSources(sources) {
       !label(source.label) ||
       !Array.isArray(hosts) ||
       !hosts.length ||
-      !hosts.every((h) => /^(?:[a-z0-9-]+\.)+(kr|edu|ac)$/.test(h)) ||
-      !['rss', 'html'].includes(adapter) ||
+      !hosts.every((h) => /^(?:[a-z0-9-]+\.)+(kr|edu|ac)$/.test(h) ||
+        (source.university_id === '남서울대학교' && h === 'www.namseoul.net')) ||
+      !['rss', 'html', 'json'].includes(adapter) ||
       ![undefined, 'campus', 'category'].includes(group) ||
       (!group && list.length > 1) ||
       (group && adapter !== 'html') ||
@@ -33,9 +37,19 @@ export function validateSources(sources) {
     }
     const url = schoolURL(source, source.url);
     if (source.board_url) schoolURL(source, source.board_url);
+    validateSourceRequest(source);
+    if (source.max_bytes !== undefined && (!Number.isInteger(source.max_bytes) ||
+        source.max_bytes < 2_000_000 || source.max_bytes > 8_000_000)) {
+      throw new SourceError('bad_source_limit');
+    }
+    if (source.identity !== undefined && (source.identity !== 'gnuboard' || adapter !== 'html' ||
+        !/\/board\.php$/.test(url.pathname) || !/^[a-zA-Z0-9_]+$/.test(url.searchParams.get('bo_table') ?? '') ||
+        url.searchParams.has('wr_id'))) throw new SourceError('bad_identity');
     if (pagination !== undefined) {
       const { container, next, parameter, first, step, numbered } = pagination ?? {};
-      if (
+      if (adapter === 'json') {
+        if (!isDirectoryJsonPagination(source)) throw new SourceError('bad_pagination');
+      } else if (
         adapter !== 'html' || url.hash || !label(container) || !label(next) ||
         typeof parameter !== 'string' || !paginationKey.test(parameter) ||
         !Number.isInteger(first) || first < 0 || first > 1 ||
@@ -85,13 +99,14 @@ export async function collect({
   wait = delay,
   log = console.log,
   collectUntil = Infinity,
+  respectRobots = false,
 }) {
-  const safeFetch = protectSchoolRequests(fetcher, wait, collectUntil);
+  const safeFetch = protectSchoolRequests(fetcher, wait, collectUntil, { respectRobots });
   const approvals = [];
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await db
       .from('crawl_sources')
-      .select('id,url,allowed_hosts,etag,last_modified,retry_at,last_checked_at,last_success_at,last_error')
+      .select('id,url,board_url,allowed_hosts,request_config,etag,last_modified,retry_at,last_checked_at,last_success_at,last_error')
       .eq('active', true)
       .order('id')
       .range(offset, offset + 499);
@@ -113,7 +128,9 @@ export async function collect({
     if (
       !source ||
       source.url !== state.url ||
-      JSON.stringify(source.allowed_hosts) !== JSON.stringify(state.allowed_hosts)
+      JSON.stringify(source.allowed_hosts) !== JSON.stringify(state.allowed_hosts) ||
+      !isDeepStrictEqual(source.request ?? null, state.request_config ?? null) ||
+      (source.request && source.board_url !== state.board_url)
     ) {
       failed++;
       log({ id: state.id, reason: 'source_mismatch' });
@@ -273,6 +290,7 @@ export async function deliver({ db, messaging, wait = delay }) {
       }
     }
     // Keep database connections bounded and finish all acknowledgements before releasing the lease.
+    let ackFailed = false;
     for (let i = 0; i < batch.length; i += 5) {
       const results = await Promise.allSettled(
         batch.slice(i, i + 5).map(async ({ notice_id }) => {
@@ -282,8 +300,12 @@ export async function deliver({ db, messaging, wait = delay }) {
           else sent++;
         })
       );
-      if (results.some((v) => v.status === 'rejected')) throw new Error('ack_failed');
+      if (results.some((v) => v.status === 'rejected')) ackFailed = true;
     }
+    // FCM has already accepted this batch. One unavailable receipt must not skip
+    // the remaining successful receipts and cause avoidable resend on recovery.
+    // Do not send a new batch while any receipt remains uncertain.
+    if (ackFailed) throw new Error('ack_failed');
   }
   return { sent, failed };
 }

@@ -101,19 +101,95 @@ const layouts = new Map([
     linkValue: (id) => '/bbs/view.do?bbsId=BBS000064&menuId=MENU000171&nttNo=' + id,
     route: (url) => url.pathname === '/bbs/view.do',
   }],
+  ['hsmu_main', {
+    rows: 'table.board_list tbody tr',
+    title: 'td.board_tit a',
+    date: 'td:nth-child(4)',
+    linkAttribute: 'onclick',
+    linkPattern: /^fn_goView\('(\d{1,20})'(?:,\s*'([A-Za-z][A-Za-z0-9_]{0,63})')?\);?$/,
+    linkValue: (id, match) => '/web/contents/HSMU40101000.do?schM=view&id=' + id
+      + (match[2] ? '&notice=' + match[2] : ''),
+    route: (url) => url.pathname === '/web/contents/HSMU40101000.do'
+      && url.searchParams.get('schM') === 'view' && numeric(url, 'id'),
+  }],
+  ['dongduk_main', {
+    rows: 'ul.board-basic > li > dl',
+    title: 'dt a.subTit',
+    date: 'dd > span:nth-child(3)',
+    linkAttribute: 'onclick',
+    // The observed handler navigates with GET; secret articles must stay out.
+    linkPattern: /^fn_goView\('(\d{1,20})',\s*false,\s*'(\d{1,20})',\s*'(?:N)?'\);?$/,
+    linkValue: (id, match) => '/www/contents/kor-noti.do?schM=view&id=' + id + '&etc1=' + match[2],
+    route: (url) => url.pathname === '/www/contents/kor-noti.do'
+      && url.searchParams.get('schM') === 'view' && numeric(url, 'id') && numeric(url, 'etc1'),
+  }],
+  ['smu_main', {
+    rows: 'dl.board-thumb-content-wrap',
+    title: '.board-thumb-content-title a[href*="articleNo="]',
+    date: '.board-thumb-content-date',
+    format: /^(?:작성일\s*)?(\d{4}-\d{1,2}-\d{1,2})$/,
+    route: (url) => url.pathname === '/kor/life/notice.do'
+      && url.searchParams.get('mode') === 'view' && numeric(url, 'articleNo'),
+  }],
+  ['joongbu_main', {
+    rows: '#listView.dbody > ul',
+    title: 'li.title a',
+    date: 'li:nth-child(5)',
+    titleBadge: '.xi-new',
+    route: (url) => url.pathname === '/board.es' && url.searchParams.get('mid') === 'a10504010000'
+      && url.searchParams.get('bid') === '0023' && url.searchParams.get('act') === 'view'
+      && numeric(url, 'list_no'),
+  }],
+  ['seojeong_main', {
+    rows: 'table.board-table tbody tr',
+    title: 'td.b-td-left a.b-title-link',
+    date: 'td:nth-child(5)',
+    linkAttribute: 'onclick',
+    linkPattern: /^location\.href='(\?mode=view&articleNo=\d{1,20}&article\.offset=\d{1,8}&articleLimit=\d{1,3})';?$/,
+    route: (url) => url.pathname === '/main/campus-life/notice.do'
+      && url.searchParams.get('mode') === 'view' && numeric(url, 'articleNo'),
+  }],
+  ['hycu_main', {
+    rows: 'table.board_table tbody#sortableList tr',
+    title: 'td.title a.text-ellipsis',
+    date: 'td:nth-child(5)',
+    linkAttribute: 'onclick',
+    linkPattern: /^return global\.write\('(\d{1,20})','\.\/view\.do'\);?$/,
+    linkValue: (id) => '/user/coGrNews/go/view.do?dataSeq=' + id + '&parentSeq=' + id,
+    // global.write submits this form without changing its method. Only the
+    // public GET form observed on this board is eligible for reconstruction.
+    documentGuard: (document) => {
+      const form = document.querySelector('form[name="baseForm"]');
+      return form && ['', 'get'].includes((form.getAttribute('method') ?? '').toLowerCase())
+        && form.querySelector('input[name="currentPageNo"]')
+        && document.querySelector('#domain')?.getAttribute('value') !== 'talk';
+    },
+    route: (url) => url.pathname === '/user/coGrNews/go/view.do' && numeric(url, 'dataSeq')
+      && url.searchParams.get('dataSeq') === url.searchParams.get('parentSeq'),
+  }],
+  ['sau_main', {
+    rows: 'table.board_list tbody tr',
+    title: 'a.board_title',
+    titleBadge: '.board_new',
+    date: 'ul.board_info > li:nth-child(2)',
+    route: (url) => url.pathname === '/sau/notice/notice.do'
+      && url.searchParams.get('mode') === 'view' && numeric(url, 'articleNo'),
+  }],
 ]);
 
 export function parseReviewedLayout(source, document, { notice, schoolURL, text, requireValue }) {
   const layout = layouts.get(source.id);
   if (!layout) return null;
+  if (layout.documentGuard) requireValue(layout.documentGuard(document), 'unverified_detail_route');
   const badges = ['.new', '.new-icon', '.sr-only', '.blind', '.mshow', 'img', 'script', 'style'];
   if (layout.titleBadge) badges.push(layout.titleBadge);
   const badgeSelector = badges.join(', ');
   return [...document.querySelectorAll(layout.rows)].map((row) => {
     const anchor = requireValue(row.querySelector(layout.link ?? layout.title), 'missing_link');
     const href = anchor.getAttribute(layout.linkAttribute ?? 'href');
-    const value = layout.linkPattern ? requireValue(layout.linkPattern.exec(href), 'missing_link')[1] : href;
-    const link = layout.linkValue ? layout.linkValue(value) : value;
+    const match = layout.linkPattern ? requireValue(layout.linkPattern.exec(href), 'missing_link') : null;
+    const value = match ? match[1] : href;
+    const link = layout.linkValue ? layout.linkValue(value, match) : value;
     const url = schoolURL(source, link, { stripSession: true });
     requireValue(layout.route(url), 'bad_detail_url');
     const rawDate = text(requireValue(row.querySelector(layout.date), 'missing_date'));

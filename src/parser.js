@@ -3,6 +3,46 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { decode } from 'html-entities';
 import { parseHTML } from 'linkedom';
 import { parseReviewedLayout } from './reviewed-layouts.js';
+import { parseEmbeddedHtml, parseEmbeddedJson } from './embedded-layouts.js';
+import { normalizeFormIdentity, parseFormJson, parseFormLayout } from './form-layouts.js';
+import { parseMenuHtml } from './menu-layouts.js';
+import { parseTransportHtml, parseTransportJson } from './transport-layouts.js';
+import { parseDirectoryHtml, parseDirectoryJson, nextDirectoryJsonPage } from './directory-layouts.js';
+import { reviewedDate } from './reviewed-dates.js';
+import { isReviewedMenuKey, normalizeAccessIdentity, parseAccessHtml } from './access-layouts.js';
+import { parseRound3Html, parseRound3Json } from './round3-layouts.js';
+import { normalizeGraduateIdentity, parseGraduateHtml } from './graduate-layouts.js';
+import { parseRound3TransportHtml } from './round3-transport-layouts.js';
+import { parseRound4TlsHtml, normalizeRound4TlsIdentity } from './round4-tls-layouts.js';
+import { parseRound4RobotsHtml } from './round4-robots-layouts.js';
+import { parseRound4AccessHtml, normalizeRound4AccessIdentity } from './round4-access-layouts.js';
+import { parseRound4UnlockedHtml, normalizeRound4UnlockedIdentity } from './round4-unlocked-layouts.js';
+import { parseRound4RescueHtml, normalizeRound4RescueIdentity } from './round4-rescue-layouts.js';
+import { parseRound4Enrich1Html, normalizeRound4Enrich1Identity } from './round4-enrich1-layouts.js';
+import { parseRound4Enrich2Html, normalizeRound4Enrich2Identity } from './round4-enrich2-layouts.js';
+
+import { parseRound5College1Html, normalizeRound5College1Identity, parseRound5College1Json } from './round5-college1-layouts.js';
+import { parseRound5College2aHtml, normalizeRound5College2aIdentity, parseRound5College2aJson } from './round5-college2a-layouts.js';
+import { parseRound5College2bHtml, normalizeRound5College2bIdentity } from './round5-college2b-layouts.js';
+import { parseRound5EnrichHtml, normalizeRound5EnrichIdentity, parseRound5EnrichJson } from './round5-enrich-layouts.js';
+import { assertPublicRound5Final1Page, parseRound5Final1Html, normalizeRound5Final1Identity } from './round5-final1-layouts.js';
+import { blockedDocument as round5Final2Blocked, parseRound5Final2Html, normalizeRound5Final2Identity, parseRound5Final2Json } from './round5-final2-layouts.js';
+import { assertRescue1PublicPage, parseRound5Rescue1Html, normalizeRound5Rescue1Identity } from './round5-rescue1-layouts.js';
+import { assertPublicRound5Rescue2Page, parseRound5Rescue2Html, normalizeRound5Rescue2Identity } from './round5-rescue2-layouts.js';
+import { assertPublicRound5Rescue3Page, parseRound5Rescue3Html, normalizeRound5Rescue3Identity } from './round5-rescue3-layouts.js';
+import { assertPublicRound5Univ1Page, parseRound5Univ1Html, normalizeRound5Univ1Identity } from './round5-univ1-layouts.js';
+import { assertPublicRound5Univ2a1Page, parseRound5Univ2a1Html, normalizeRound5Univ2a1Identity } from './round5-univ2a1-layouts.js';
+import { assertPublicRound5Univ2a2Page, parseRound5Univ2a2Html, normalizeRound5Univ2a2Identity } from './round5-univ2a2-layouts.js';
+import { assertPublicRound5Univ2bPage, parseRound5Univ2bHtml, normalizeRound5Univ2bIdentity } from './round5-univ2b-layouts.js';
+
+import { parseRound6B1Html, normalizeRound6B1Identity, assertRound6B1PublicPage } from './round6-b1-layouts.js';
+import { parseRound6B2Html, normalizeRound6B2Identity, parseRound6B2Json, blockedDocument as round6B2Blocked } from './round6-b2-layouts.js';
+import { parseRound6B3Html, normalizeRound6B3Identity, parseRound6B3Json, blockedRound6B3Document } from './round6-b3-layouts.js';
+import { parseRound6B4Html, normalizeRound6B4Identity, blockedDocument as round6B4Blocked } from './round6-b4-layouts.js';
+import { parseRound6B5Html, normalizeRound6B5Identity, parseRound6B5Json, assertPublicRound6B5Page } from './round6-b5-layouts.js';
+import { parseRound6B6Html, normalizeRound6B6Identity, parseRound6B6Json, assertPublicRound6B6Page } from './round6-b6-layouts.js';
+import { parseRound6B7Html, normalizeRound6B7Identity } from './round6-b7-layouts.js';
+import { parseRound6B8Html, normalizeRound6B8Identity, assertPublicRound6B8Page } from './round6-b8-layouts.js';
 
 // Only fixed failure codes leave the parser. Parser exceptions may contain HTML.
 export class SourceError extends Error {
@@ -15,7 +55,7 @@ function requireValue(value, code) {
 
 const text = (node) => node?.textContent.replace(/\s+/g, ' ').trim() ?? '';
 const unwrap = (value) => value.replace(/^\[|\]$/g, '').trim();
-export const paginationKey = /^(page|pg|pno|pageIndex|pageItm|article\.offset|gotoPage|currPage|currentPageNo)$/i;
+export const paginationKey = /^(page|nPage|pg|pno|pageIndex|pageItm|article\.offset|gotoPage|currPage|currentPageNo)$/i;
 
 // School calendars use Seoul time. A month/day without a year is ambiguous on pinned posts.
 export function publicationDate(input) {
@@ -54,9 +94,14 @@ export function publicationDate(input) {
 export function schoolURL(source, value, { stripSession = false, base = source.url } = {}) {
   requireValue(typeof value === 'string' && value && !/[\s\\\x00-\x1f]/.test(value), 'bad_url');
   const url = URL.parse(value, base);
+  const authority = /^(?:https:)?\/\/([^/?#]+)(?:[/#?]|$)/i.exec(value)?.[1];
+  const relative = !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value);
+  const reviewedPort = source.university_id === '서울상담심리대학원대학교' &&
+    url?.origin === 'https://sgcp.ac.kr:54532' &&
+    (relative || authority?.toLowerCase() === 'sgcp.ac.kr:54532');
   requireValue(
     url?.protocol === 'https:' &&
-      !url.port &&
+      (!url.port || reviewedPort) &&
       !url.username &&
       !url.password &&
       source.allowed_hosts.includes(url.hostname),
@@ -68,7 +113,7 @@ export function schoolURL(source, value, { stripSession = false, base = source.u
   requireValue(
     !/;jsessionid=/i.test(decodeURIComponent(url.pathname)) &&
       ![...url.searchParams.keys()].some((key) =>
-        /^(sid|jsessionid|phpsessid|session(?:_?id)?|(?:access_|refresh_)?token|auth|password|key_secret)$/i.test(
+        !isReviewedMenuKey(source, url, key) && /^(sid|jsessionid|phpsessid|session(?:_?id)?|(?:access_|refresh_)?token|auth|password|key_secret)$/i.test(
           key
         )
       ),
@@ -85,9 +130,50 @@ export function mergeNotices(target, items) {
   }
 }
 
-function identity(url) {
+function identity(url, source) {
   url.hash = '';
+  normalizeFormIdentity(source, url);
+  normalizeAccessIdentity(source, url, requireValue);
+  normalizeGraduateIdentity(source, url);
+  normalizeRound4TlsIdentity(source, url, requireValue);
+  normalizeRound4AccessIdentity(source, url, requireValue);
+  normalizeRound4UnlockedIdentity(source, url, requireValue);
+  normalizeRound4RescueIdentity(source, url, requireValue);
+  normalizeRound4Enrich1Identity(source, url, requireValue);
+  normalizeRound4Enrich2Identity(source, url, requireValue);
+  normalizeRound5College1Identity(source, url, requireValue);
+  normalizeRound5College2aIdentity(source, url, requireValue);
+  normalizeRound5College2bIdentity(source, url, requireValue);
+  normalizeRound5EnrichIdentity(source, url, requireValue);
+  normalizeRound5Final1Identity(source, url, requireValue);
+  normalizeRound5Final2Identity(source, url, requireValue);
+  normalizeRound5Rescue1Identity(source, url, requireValue);
+  normalizeRound5Rescue2Identity(source, url, requireValue);
+  normalizeRound5Rescue3Identity(source, url, requireValue);
+  normalizeRound5Univ1Identity(source, url, requireValue);
+  normalizeRound5Univ2a1Identity(source, url, requireValue);
+  normalizeRound5Univ2a2Identity(source, url, requireValue);
+  normalizeRound5Univ2bIdentity(source, url, requireValue);
+  normalizeRound6B1Identity(source, url, requireValue);
+  normalizeRound6B2Identity(source, url, requireValue);
+  normalizeRound6B3Identity(source, url, requireValue);
+  normalizeRound6B4Identity(source, url, requireValue);
+  normalizeRound6B5Identity(source, url, requireValue);
+  normalizeRound6B6Identity(source, url, requireValue);
+  normalizeRound6B7Identity(source, url, requireValue);
+  normalizeRound6B8Identity(source, url, requireValue);
+  // Opt in only after a school's GnuBoard article routes have been verified.
+  // Existing sources keep their keys until deliberately migrated.
+  if (source.identity === 'gnuboard' && /^\d+$/.test(url.searchParams.get('wr_id') ?? '')) {
+    const list = new URL(source.url);
+    requireValue(url.origin === list.origin && url.pathname === list.pathname &&
+      url.searchParams.get('bo_table') === list.searchParams.get('bo_table'), 'bad_detail_url');
+    for (const key of ['sca', 'sfl', 'stx', 'sop', 'spt', 'sst', 'sod', 'page_rows', 'device']) {
+      url.searchParams.delete(key);
+    }
+  }
   for (const key of [...url.searchParams.keys()]) {
+    if (key === 'page' && ['howon_main', 'howon_recruit'].includes(source.id) && url.searchParams.get(key) === 'View') continue;
     if (paginationKey.test(key) || /^(articleLimit|searchGbn|searchOrderSort|utm_.*)$/i.test(key)) {
       url.searchParams.delete(key);
     }
@@ -117,12 +203,13 @@ function notice(source, channel_ids, rawTitle, href, date) {
   // Keep the public link intact for the WebView. Only the identity drops pagination.
   const original_url = url.href;
   requireValue(original_url.length <= 2048, 'bad_detail_url');
-  const canonical = identity(url);
-  requireValue(canonical !== identity(new URL(source.url)), 'bad_detail_url');
+  const canonical = identity(url, source);
+  requireValue(canonical !== identity(new URL(source.url), source), 'bad_detail_url');
   const canonical_key = createHash('sha256').update(canonical).digest('hex');
   const title = rawTitle?.replace(/\s+/g, ' ').trim();
   requireValue(title && title.length <= 1000, 'bad_title');
-  return { canonical_key, title, original_url, published_at: publicationDate(date), channel_ids };
+  return { canonical_key, title, original_url,
+    published_at: publicationDate(reviewedDate(source, date, requireValue)), channel_ids };
 }
 
 function parseRss(source, body) {
@@ -285,11 +372,155 @@ function parseCards(source, document, layout) {
   });
 }
 
-function parseHtml(source, document) {
+function tableArticleAnchor(source, cell) {
+  const list = new URL(source.url);
+  const board = list.searchParams.get('bo_table');
+  if (!board || !/\/board\.php$/.test(list.pathname)) {
+    return requireValue(cell?.querySelector('a'), 'missing_link');
+  }
+  // GnuBoard title cells may begin with a category/filter link. It is not an
+  // article, even when that link opens a valid table with the same title/date.
+  const articles = [...(cell?.querySelectorAll('a[href]') ?? [])].filter((anchor) => {
+    const href = anchor.getAttribute('href');
+    if (!/[?&]wr_id=/.test(href ?? '')) return false;
+    const url = schoolURL(source, href, { stripSession: true });
+    return url.pathname === list.pathname && url.searchParams.get('bo_table') === board &&
+      url.searchParams.getAll('wr_id').length === 1 && /^[1-9]\d{0,19}$/.test(url.searchParams.get('wr_id')) &&
+      !['mode', 'act', 'action', 'w'].some((key) => url.searchParams.has(key));
+  });
+  requireValue(articles.length === 1, 'missing_article_link');
+  return articles[0];
+}
+
+function parseHtml(source, document, body) {
   const layout = cardLayouts.get(source.id);
   if (layout) return parseCards(source, document, layout);
   const reviewed = parseReviewedLayout(source, document, { notice, schoolURL, text, requireValue });
   if (reviewed) return reviewed;
+  const embedded = parseEmbeddedHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (embedded) return embedded;
+  const form = parseFormLayout(source, document, { notice, schoolURL, text, requireValue });
+  if (form) return form;
+  const menu = parseMenuHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (menu) return menu;
+  const transport = parseTransportHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (transport) return transport;
+  const directory = parseDirectoryHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (directory) return directory;
+  const access = parseAccessHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (access) return access;
+  const round3 = parseRound3Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round3) return round3;
+  const graduate = parseGraduateHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (graduate) return graduate;
+  const round3Transport = parseRound3TransportHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round3Transport) return round3Transport;
+  const round4Tls = parseRound4TlsHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round4Tls) return round4Tls;
+  const round4Robots = parseRound4RobotsHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round4Robots) return round4Robots;
+  const round4Access = parseRound4AccessHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round4Access) return round4Access;
+  const round4Unlocked = parseRound4UnlockedHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round4Unlocked) return round4Unlocked;
+  const round4Rescue = parseRound4RescueHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round4Rescue) return round4Rescue;
+  const round4Enrich1 = parseRound4Enrich1Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round4Enrich1) return round4Enrich1;
+  const round4Enrich2 = parseRound4Enrich2Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round4Enrich2) return round4Enrich2;
+  const round5College1 = parseRound5College1Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5College1) return round5College1;
+  const round5College2a = parseRound5College2aHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round5College2a) return round5College2a;
+  const round5College2b = parseRound5College2bHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round5College2b) return round5College2b;
+  const round5Enrich = parseRound5EnrichHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Enrich) return round5Enrich;
+  const round5Final1 = parseRound5Final1Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Final1) {
+    assertPublicRound5Final1Page(document, body);
+    return round5Final1;
+  }
+  const round5Final2 = parseRound5Final2Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Final2) {
+    requireValue(!round5Final2Blocked(body, document), 'blocked');
+    return round5Final2;
+  }
+  const round5Rescue1 = parseRound5Rescue1Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Rescue1) {
+    assertRescue1PublicPage(document, body);
+    return round5Rescue1;
+  }
+  const round5Rescue2 = parseRound5Rescue2Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Rescue2) {
+    assertPublicRound5Rescue2Page(document, body);
+    return round5Rescue2;
+  }
+  const round5Rescue3 = parseRound5Rescue3Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Rescue3) {
+    assertPublicRound5Rescue3Page(document, body);
+    return round5Rescue3;
+  }
+  const round5Univ1 = parseRound5Univ1Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Univ1) {
+    assertPublicRound5Univ1Page(document, body);
+    return round5Univ1;
+  }
+  const round5Univ2a1 = parseRound5Univ2a1Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Univ2a1) {
+    assertPublicRound5Univ2a1Page(document, body);
+    return round5Univ2a1;
+  }
+  const round5Univ2a2 = parseRound5Univ2a2Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Univ2a2) {
+    assertPublicRound5Univ2a2Page(document, body);
+    return round5Univ2a2;
+  }
+  const round5Univ2b = parseRound5Univ2bHtml(source, document, { notice, schoolURL, text, requireValue });
+  if (round5Univ2b) {
+    assertPublicRound5Univ2bPage(document, body);
+    return round5Univ2b;
+  }
+  const round6B1 = parseRound6B1Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B1) {
+    assertRound6B1PublicPage(document, body);
+    return round6B1;
+  }
+  const round6B2 = parseRound6B2Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B2) {
+    requireValue(!round6B2Blocked(body, document), 'blocked');
+    return round6B2;
+  }
+  const round6B3 = parseRound6B3Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B3) {
+    requireValue(!blockedRound6B3Document(body, document), 'blocked');
+    return round6B3;
+  }
+  const round6B4 = parseRound6B4Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B4) {
+    requireValue(!round6B4Blocked(body, document), 'blocked');
+    return round6B4;
+  }
+  const round6B5 = parseRound6B5Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B5) {
+    assertPublicRound6B5Page(document, body);
+    return round6B5;
+  }
+  const round6B6 = parseRound6B6Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B6) {
+    assertPublicRound6B6Page(document, body);
+    return round6B6;
+  }
+  const round6B7 = parseRound6B7Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B7) {
+    return round6B7;
+  }
+  const round6B8 = parseRound6B8Html(source, document, { notice, schoolURL, text, requireValue });
+  if (round6B8) {
+    assertPublicRound6B8Page(document, body);
+    return round6B8;
+  }
   if (source.id === 'wise_general' || source.id === 'dongguk_main') {
     const board = source.id === 'wise_general' ? 'generalnotice' : 'GENERALNOTICES';
     return [...document.querySelectorAll('.board_list > ul > li')].map((row) => {
@@ -328,7 +559,7 @@ function parseHtml(source, document) {
     const cells = [...row.querySelectorAll('td')];
     requireValue(headers.length === cells.length, 'table_changed');
     const field = (...names) => cells[headers.findIndex((h) => names.includes(h))];
-    const anchor = requireValue(field('제목')?.querySelector('a'), 'missing_link');
+    const anchor = tableArticleAnchor(source, field('제목'));
     const ids = route(source, row, field);
     const date =
       source.id === 'jbnu_main'
@@ -342,6 +573,7 @@ function parseHtml(source, document) {
             '게시일',
             '게시일자',
             '작성일시',
+            '입력일시',
             '등록일자'
           );
     const link = articleLink(source, anchor);
@@ -364,7 +596,12 @@ function nextListPage(source, document, pageUrl) {
   const currentUrl = new URL(pageUrl);
   const current = Number(currentUrl.searchParams.get(parameter) ?? first);
   const label = String((current - first) / step + 2);
-  const anchors = [...pagers[0].querySelectorAll(next)].filter((node) => !numbered || text(node) === label);
+  const anchors = [...pagers[0].querySelectorAll(next)].filter((node) => {
+    if (!numbered) return true;
+    const visible = node.cloneNode(true);
+    visible.querySelectorAll('.sound_only,.sr-only,.blind').forEach(child => child.remove());
+    return text(visible) === label;
+  });
   if (!anchors.length) return null;
   requireValue(anchors.length === 1 && anchors[0].localName === 'a', 'pagination_changed');
   const nextUrl = schoolURL(source, anchors[0].getAttribute('href'), { base: pageUrl });
@@ -382,7 +619,7 @@ function nextListPage(source, document, pageUrl) {
 export function parsePage(source, body, pageUrl = source.url) {
   try {
     requireValue(
-      !/contrary to the Web firewall|보안\s*정책에 의해.{0,24}(?:거부|차단)|접근이? 차단되었습니다|403 - forbidden/i.test(
+      source.adapter === 'json' || !/contrary to the Web firewall|보안\s*정책에 의해.{0,24}(?:거부|차단)|접근이? 차단되었습니다|403 - forbidden/i.test(
         body.slice(0, 4096)
       ),
       'blocked'
@@ -391,17 +628,35 @@ export function parsePage(source, body, pageUrl = source.url) {
     if (document) {
       const robotTags = document.querySelectorAll('meta[name]');
       requireValue(![...robotTags].some((tag) =>
-        /^(robots|univnoti)$/i.test(tag.getAttribute('name')) &&
+        /^univnoti$/i.test(tag.getAttribute('name')) &&
         /\b(noindex|nofollow|none)\b/i.test(tag.getAttribute('content') ?? '')
       ), 'blocked');
     }
-    const items = document ? parseHtml(source, document) : parseRss(source, body);
+    const json = source.adapter === 'json' ? JSON.parse(body) : null;
+    const items = source.adapter === 'json'
+      ? (() => {
+        const data = json, helpers = { notice, schoolURL, text, requireValue };
+        return parseDirectoryJson(source, data, helpers, pageUrl) ??
+          parseRound3Json(source, data, helpers) ??
+          parseFormJson(source, data, helpers) ?? parseTransportJson(source, data, helpers) ??
+          parseRound5College1Json(source, data, helpers) ??
+          parseRound5College2aJson(source, data, helpers) ??
+          parseRound5EnrichJson(source, data, helpers) ??
+          parseRound5Final2Json(source, data, helpers) ??
+          parseRound6B2Json(source, data, helpers) ??
+          parseRound6B3Json(source, data, helpers) ??
+          parseRound6B5Json(source, data, helpers) ??
+          parseRound6B6Json(source, data, helpers) ??
+          parseEmbeddedJson(source, data, helpers);
+      })()
+      : document ? parseHtml(source, document, body) : parseRss(source, body);
     requireValue(items.length > 0 && items.length <= 200, 'unexpected_count');
     const unique = new Map();
     mergeNotices(unique, items);
     return {
       items: [...unique.values()],
-      nextUrl: source.pagination && document ? nextListPage(source, document, pageUrl) : null,
+      nextUrl: !source.pagination ? null : document ? nextListPage(source, document, pageUrl) :
+        nextDirectoryJsonPage(source, json, pageUrl, requireValue),
     };
   } catch (e) {
     if (e instanceof SourceError) throw e;

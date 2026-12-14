@@ -7,9 +7,10 @@ import { parseList, SourceError } from './parser.js';
 import { validateSources } from './pipeline.js';
 
 const inventoryPath = new URL('../data/universities.csv', import.meta.url);
+const domainAliasesPath = new URL('../data/domain-aliases.json', import.meta.url);
 const catalogPath = fileURLToPath(new URL('../sources.json', import.meta.url));
 
-export function readInventory(path = inventoryPath) {
+export function readInventory(path = inventoryPath, aliasesPath = path === inventoryPath ? domainAliasesPath : null) {
   const universities = new Map();
   for (const row of parse(readFileSync(path), { bom: true, columns: true, skip_empty_lines: true })) {
     const name = row['학교명'];
@@ -23,10 +24,41 @@ export function readInventory(path = inventoryPath) {
       reviewedUrl: row['게시판 URL'],
     });
   }
+  if (aliasesPath) {
+    const aliases = JSON.parse(readFileSync(aliasesPath, 'utf8'));
+    if (!Array.isArray(aliases)) throw new SourceError('invalid_domain_alias');
+    const seen = new Set();
+    for (const alias of aliases) {
+      const fields = ['university_id', 'from_domain', 'host', 'source_url', 'target_url', 'checked_at'];
+      if (!alias || Object.keys(alias).sort().join(',') !== fields.sort().join(',') ||
+          fields.some((key) => typeof alias[key] !== 'string')) throw new SourceError('invalid_domain_alias');
+      const school = universities.get(alias.university_id);
+      const from = URL.parse(alias.source_url), target = URL.parse(alias.target_url);
+      const key = alias.university_id + '\n' + alias.host;
+      if (!school || school.domain !== alias.from_domain || seen.has(key) ||
+          !from || !target || from.protocol !== 'https:' || !['http:', 'https:'].includes(target.protocol) ||
+          from.username || from.password || from.port || target.username || target.password || target.port ||
+          from.hash || target.hash || target.hostname !== alias.host ||
+          !(from.hostname === school.domain || from.hostname.endsWith('.' + school.domain)) ||
+          !(/^(?:[a-z0-9-]+\.)+(?:kr|edu|ac)$/.test(alias.host) ||
+            (alias.university_id === '남서울대학교' && alias.host === 'www.namseoul.net')) ||
+          !alias.checked_at.endsWith('Z') || !Number.isFinite(Date.parse(alias.checked_at))) {
+        throw new SourceError('invalid_domain_alias');
+      }
+      seen.add(key);
+      school.aliases ??= [];
+      school.aliases.push(alias.host);
+    }
+  }
   return universities;
 }
 
 const denied = (school) => /차단|거부/.test(school.review);
+
+// Public list reverified on 2026-12-14 (round4-access-review). Only this exact URL is exempt.
+const reverifiedPaths = new Map([
+  ['국립금오공과대학교', 'https://www.kumoh.ac.kr/ko/sub06_01_01_03.do'],
+]);
 
 // Review state is about a particular URL. An unavailable HTML list does not
 // establish whether that school's separate RSS feed is available or approved.
@@ -83,6 +115,9 @@ export function validateCatalog(inventory, sources) {
       'board_url',
       'allowed_hosts',
       'adapter',
+      'identity',
+      'max_bytes',
+      'request',
       'group',
       'pagination',
       'channels',
@@ -95,24 +130,34 @@ export function validateCatalog(inventory, sources) {
     if (!school) throw new SourceError('unknown_university');
     if (
       !school.domain ||
-      !source.allowed_hosts.every((h) => h === school.domain || h.endsWith('.' + school.domain))
+      !source.allowed_hosts.every((h) => h === school.domain || h.endsWith('.' + school.domain) || school.aliases?.includes(h))
     ) {
       throw new SourceError('review_school_domain');
     }
     if (source.adapter === 'rss' && !source.board_url && !source.url.includes('/rssList.do')) {
       throw new SourceError('rss_needs_html_board_url');
     }
+    if (source.adapter === 'json' && !source.board_url) {
+      throw new SourceError('json_needs_html_board_url');
+    }
     const url = new URL(source.url);
     if (denied(school) && URL.canParse(school.reviewedUrl)) {
       const blocked = new URL(school.reviewedUrl);
-      if (blocked.origin === url.origin && blocked.pathname === url.pathname) {
+      if (blocked.origin === url.origin && blocked.pathname === url.pathname &&
+          reverifiedPaths.get(source.university_id) !== url.href) {
         throw new SourceError('blocked_list_path');
       }
     }
     if (url.hash) throw new SourceError('use_public_permanent_url');
     url.searchParams.sort();
-    if (urls.has(url.href)) throw new SourceError('duplicate_source_url');
-    urls.add(url.href);
+    // Shared read-only POST handlers identify the board in validated form
+    // fields. Reordering fields cannot create another source for the same list.
+    const requestIdentity = source.request
+      ? JSON.stringify([url.href, source.request.method,
+        Object.entries(source.request.fields).sort(([a], [b]) => a.localeCompare(b))])
+      : url.href;
+    if (urls.has(requestIdentity)) throw new SourceError('duplicate_source_url');
+    urls.add(requestIdentity);
   }
   const configured = new Set(sources.map((s) => s.university_id));
   return {
@@ -156,7 +201,7 @@ export function verifyFixtures(sources) {
   let channels = 0,
     rows = 0;
   for (const source of sources) {
-    const extension = source.adapter === 'rss' ? 'xml' : 'html';
+    const extension = { rss: 'xml', html: 'html', json: 'json' }[source.adapter];
     const fixture = new URL('../test/fixtures/' + source.id + '.' + extension, import.meta.url);
     const result = checkFixture(source, fixture);
     if (result.untested.length) throw new SourceError('fixture_missing_channel: ' + source.id);
@@ -254,7 +299,7 @@ function main([command = 'summary', ...args]) {
       break;
     }
     case 'draft': {
-      if (!args[3]) throw new SourceError('draft <학교명> <id> <목록URL> <출력.json> [html|rss] [게시판URL]');
+      if (!args[3]) throw new SourceError('draft <학교명> <id> <목록URL> <출력.json> [html|rss|json] [게시판URL]');
       const [name, id, url, output, adapter, boardUrl] = args;
       const source = makeDraft(inventory, name, id, url, adapter, boardUrl);
       validateCatalog(inventory, [...sources, source]);
@@ -283,7 +328,7 @@ function main([command = 'summary', ...args]) {
     case 'add': {
       const [candidate, fixture] = args;
       if (!candidate || !fixture)
-        throw new SourceError(command + ' <원본 설정.json 또는 기존 id> <모의 목록.html 또는 .xml>');
+        throw new SourceError(command + ' <원본 설정.json 또는 기존 id> <모의 목록.html 또는 .xml 또는 .json>');
       const current = sources.find((s) => s.id === candidate);
       const source = current ?? JSON.parse(readFileSync(candidate, 'utf8'));
       if (!current) validateCatalog(inventory, [...sources, source]);

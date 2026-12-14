@@ -1,0 +1,97 @@
+[
+  {
+    "id": "ssc_main",
+    "university_id": "수원과학대학교",
+    "label": "공지사항",
+    "url": "https://www.ssc.ac.kr/board/templetList/search?page=1&pageSize=10&boardId=SSC_NOTICE&postNo=&searchDiv=&searchWord=",
+    "board_url": "https://www.ssc.ac.kr/plaza/sub040701",
+    "allowed_hosts": [
+      "www.ssc.ac.kr"
+    ],
+    "adapter": "json",
+    "channels": [
+      {
+        "id": "ssc_main",
+        "label": "공지사항",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "gwangju_main",
+    "university_id": "광주대학교",
+    "label": "일반공지",
+    "url": "https://www.gwangju.ac.kr/bbs/bbs_ajax/?b_id=gwangju_notice_no&mn=536&site=gwangju",
+    "board_url": "https://www.gwangju.ac.kr/bbs/?b_id=gwangju_notice_no&mn=536&site=gwangju",
+    "allowed_hosts": [
+      "www.gwangju.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "gwangju_main",
+        "label": "일반공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "dongyang_main",
+    "university_id": "동양미래대학교",
+    "label": "동양공지",
+    "url": "https://www.dongyang.ac.kr/dmu/4904/subview.do",
+    "allowed_hosts": [
+      "www.dongyang.ac.kr"
+    ],
+    "adapter": "html",
+    "channels": [
+      {
+        "id": "dongyang_main",
+        "label": "동양공지",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "scu_academic",
+    "university_id": "서울기독대학교",
+    "label": "학사공지",
+    "url": "https://www.scu.ac.kr/api/board/academic-notice?page=1&size=10",
+    "board_url": "https://www.scu.ac.kr/community/academic-notice",
+    "allowed_hosts": [
+      "www.scu.ac.kr"
+    ],
+    "adapter": "json",
+    "channels": [
+      {
+        "id": "scu_academic",
+        "label": "학사공지",
+        "category": "학사",
+        "campus": null
+      }
+    ]
+  },
+  {
+    "id": "taejae_main",
+    "university_id": "태재대학교",
+    "label": "Notices",
+    "url": "https://taejae.ac.kr/api/public/v1/boards/notices?page=0&size=10",
+    "board_url": "https://www.taejae.ac.kr/notices",
+    "allowed_hosts": [
+      "taejae.ac.kr",
+      "www.taejae.ac.kr"
+    ],
+    "adapter": "json",
+    "channels": [
+      {
+        "id": "taejae_main",
+        "label": "Notices",
+        "category": "일반",
+        "campus": null
+      }
+    ]
+  }
+]

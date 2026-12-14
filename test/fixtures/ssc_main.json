@@ -1,0 +1,14 @@
+{
+  "status": true,
+  "code": 0,
+  "data": {
+    "list": [
+      {
+        "boardId": "SSC_NOTICE",
+        "postNo": "1",
+        "postTitle": "모의 공지",
+        "regDateYmd": "2026-12-11"
+      }
+    ]
+  }
+}

@@ -7,6 +7,7 @@ import { readInventory, validateCatalog } from './catalog.js';
 import { protectSchoolRequests, readSource } from './fetch.js';
 import { runPipeline } from './pipeline.js';
 import { SourceError } from './parser.js';
+import { installTrustedIntermediates } from './tls-intermediates.js';
 
 function required(name) {
   if (!process.env[name]) throw new SourceError('missing_' + name);
@@ -17,7 +18,7 @@ function openProxy() {
   const url = process.env.SCHOOL_PROXY_URL;
   if (!url) return null; // Never silently fall back to a direct network request.
   if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/?$/.test(url)) throw new SourceError('invalid_local_proxy');
-  return new ProxyAgent(url);
+  return new ProxyAgent({ uri: url, requestTls: { rejectUnauthorized: true } });
 }
 
 async function run(fetcher) {
@@ -50,6 +51,7 @@ async function run(fetcher) {
 }
 
 async function main([mode, id]) {
+  installTrustedIntermediates();
   const { configured, sources: count, channels } = validateCatalog(readInventory(), sources);
   if (!mode || mode === '--check') {
     console.log('Offline configuration check', { configured, sources: count, channels });

@@ -213,7 +213,7 @@ test('oldest checks take priority and same-host lists run in sequence', async ()
   const result = await collect(env);
   assert.equal(result.checked, 3);
   assert.deepEqual(env.requests, [catalog[2].url, catalog[1].url, catalog[0].url]);
-  assert.equal(env.robotsRequests.length, 1);
+  assert.equal(env.robotsRequests.length, 0);
 });
 
 test('rate limited and database failures remain opaque; stage failed lists individually', async () => {
@@ -235,7 +235,7 @@ test('rate-limit backoff applies to other boards on that host across runs', asyn
   const result = await collect(env);
   assert.deepEqual(result, { failed: 0, checked: 1, queued: 0 });
   assert.deepEqual(env.requests, [ajou.url]);
-  assert.deepEqual(env.robotsRequests, [new URL('/robots.txt', ajou.url).href]);
+  assert.deepEqual(env.robotsRequests, []);
 });
 
 test('robots rules apply to the exact approved URL and keep allowed boards collectable', async () => {
@@ -253,7 +253,7 @@ test('robots rules apply to the exact approved URL and keep allowed boards colle
     }
     return original(url, options);
   };
-  assert.deepEqual(await collect(env), { failed: 1, checked: 1, queued: 0 });
+  assert.deepEqual(await collect({ ...env, respectRobots: true }), { failed: 1, checked: 1, queued: 0 });
   assert.deepEqual(env.requests, [second.url]);
   assert.equal(env.robotsRequests.length, 1);
   assert.equal(env.events[0][1].p_reason, 'robots_disallowed');
@@ -269,7 +269,7 @@ test('unavailable robots rules and redirects leave school lists untouched', asyn
       env.robotsRequests.push(url);
       return response;
     };
-    assert.deepEqual(await collect(env), { failed: 2, checked: 0, queued: 0 });
+    assert.deepEqual(await collect({ ...env, respectRobots: true }), { failed: 2, checked: 0, queued: 0 });
     assert.equal(env.robotsRequests.length, 1);
     assert.ok(env.events.every(([op, args]) => op === 'report_source_failure' && args.p_reason === 'robots_unavailable'));
   }
@@ -306,7 +306,7 @@ function paginatedBoard(firstPage, pages = {}, policy = null) {
     return new Response('<table><thead><tr><th>제목</th><th>작성일</th></tr></thead><tbody>' +
       table + '</tbody></table><nav class="pager">' + link + '</nav>');
   };
-  return { ...env, pageUrl };
+  return { ...env, pageUrl, respectRobots: policy !== null };
 }
 
 test('verified pagination crosses pinned rows and the last successful Seoul day as one snapshot', async () => {
@@ -394,6 +394,30 @@ test('ack retry never repeats a successful send, individual FCM failures retry t
       { p_notice_id: 9, p_error: 'fcm_error' },
     ]
   );
+});
+
+test('an exhausted receipt retry still records the rest of the accepted batch before stopping', async () => {
+  const pending = Array.from({ length: 30 }, (_, i) => ({ ...sample, notice_id: 100 + i }));
+  const env = mocks([], pending);
+  const rpc = env.db.rpc;
+  const attempts = new Map();
+  env.db.rpc = (name, args) => {
+    if (name === 'finish_notification') {
+      attempts.set(args.p_notice_id, (attempts.get(args.p_notice_id) ?? 0) + 1);
+      if (args.p_notice_id === 100) return { error: { message: 'interrupted receipt' } };
+    }
+    return rpc(name, args);
+  };
+  await assert.rejects(deliver(env), /ack_failed/);
+  assert.equal(env.messages.length, 25);
+  assert.equal(attempts.get(100), 3);
+  assert.equal(attempts.size, 25);
+  const receipts = env.events.filter(([name]) => name === 'finish_notification');
+  assert.equal(receipts.length, 24);
+  assert.deepEqual(receipts.map(([, args]) => args.p_notice_id).sort((a, b) => a - b),
+    Array.from({ length: 24 }, (_, i) => 101 + i));
+  assert.ok(receipts.every(([, args]) => args.p_error === null));
+  assert.equal(attempts.has(125), false);
 });
 
 test('bad targets and a failed FCM batch are recorded separately', async () => {

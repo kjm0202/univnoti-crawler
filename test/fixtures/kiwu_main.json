@@ -1,0 +1,22 @@
+{
+  "data": {
+    "list": [
+      {
+        "SITE_NO": 2,
+        "BOARD_SEQ": 1,
+        "BBS_SEQ": 10001,
+        "SUBJECT": "모의 &amp; 공지",
+        "WRITE_DATE": "2026.12.11",
+        "WRITE_DT": "2026-12-11 10:00:00.0",
+        "SECRET_YN": "N",
+        "USE_YN": "Y",
+        "LINK_URL_YN": "N",
+        "OPEN_YN": "S",
+        "LVL": 1,
+        "CONTENTS": "SYNTHETIC_BODY_MUST_NOT_BE_STORED",
+        "PASSWD": "SYNTHETIC_PRIVATE_FIELD",
+        "EMAIL": "synthetic@example.invalid"
+      }
+    ]
+  }
+}

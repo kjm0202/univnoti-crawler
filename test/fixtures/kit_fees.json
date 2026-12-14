@@ -1,0 +1,90 @@
+{
+  "list": {
+    "data": [
+      {
+        "id": 101,
+        "bbs_id": "13",
+        "secret": false,
+        "blinded": false,
+        "deleted_at": null,
+        "rejected": false,
+        "values": {
+          "title": "합성 공지 101"
+        },
+        "created_at": "2026-12-01 12:30:00"
+      },
+      {
+        "id": 101,
+        "bbs_id": "13",
+        "secret": false,
+        "blinded": false,
+        "deleted_at": null,
+        "rejected": false,
+        "values": {
+          "title": "합성 공지 101"
+        },
+        "created_at": "2026-12-01 12:30:00"
+      },
+      {
+        "id": 102,
+        "bbs_id": "13",
+        "secret": false,
+        "blinded": false,
+        "deleted_at": null,
+        "rejected": false,
+        "values": {
+          "title": "합성 공지 102"
+        },
+        "created_at": "2026-12-01 12:30:00"
+      },
+      {
+        "id": 103,
+        "bbs_id": "13",
+        "secret": true,
+        "blinded": false,
+        "deleted_at": null,
+        "rejected": false,
+        "values": {
+          "title": "합성 공지 103"
+        },
+        "created_at": "2026-12-01 12:30:00"
+      },
+      {
+        "id": 104,
+        "bbs_id": "13",
+        "secret": false,
+        "blinded": true,
+        "deleted_at": null,
+        "rejected": false,
+        "values": {
+          "title": "합성 공지 104"
+        },
+        "created_at": "2026-12-01 12:30:00"
+      },
+      {
+        "id": 105,
+        "bbs_id": "13",
+        "secret": false,
+        "blinded": false,
+        "deleted_at": "2026-12-02 00:00:00",
+        "rejected": false,
+        "values": {
+          "title": "합성 공지 105"
+        },
+        "created_at": "2026-12-01 12:30:00"
+      },
+      {
+        "id": 106,
+        "bbs_id": "13",
+        "secret": false,
+        "blinded": false,
+        "deleted_at": null,
+        "rejected": true,
+        "values": {
+          "title": "합성 공지 106"
+        },
+        "created_at": "2026-12-01 12:30:00"
+      }
+    ]
+  }
+}

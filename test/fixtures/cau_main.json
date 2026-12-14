@@ -1,0 +1,31 @@
+{
+  "data": {
+    "list": [
+      {
+        "SITE_NO": 2,
+        "BOARD_SEQ": 4,
+        "BOARD_TYPE": "C0301",
+        "BBS_SEQ": 90001,
+        "SUBJECT": "합성 공지 하나",
+        "WRITE_DATE": "2026.12.14",
+        "SECRET_YN": "N",
+        "LINK_URL_YN": "N",
+        "OPEN_YN": "Y"
+      },
+      {
+        "SITE_NO": 2,
+        "BOARD_SEQ": 4,
+        "BOARD_TYPE": "C0301",
+        "BBS_SEQ": 90002,
+        "SUBJECT": "합성 공지 둘",
+        "WRITE_DATE": "2026.12.13",
+        "SECRET_YN": "N",
+        "LINK_URL_YN": "N",
+        "OPEN_YN": "Y"
+      }
+    ],
+    "totalRecordCount": 2,
+    "recordCountPerPage": "15",
+    "currentPageNo": "1"
+  }
+}

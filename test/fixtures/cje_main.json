@@ -1,0 +1,10 @@
+{
+  "brdList": [
+    {"num":10001,"menu_id":"notice","title":"모의 공지 &amp; 학사 안내","write_dt":"2026-12-14","disp_write_dt":"2026-12-14","secret_yn":null,"private_yn":null,"del_yn":null,"cont":"저장하면 안 되는 모의 본문","username":"모의 작성자"},
+    {"num":10002,"menu_id":"notice","title":"모의 비공개 글","write_dt":"2026-12-14","secret_yn":"Y","private_yn":null,"del_yn":null}
+  ],
+  "fstBrdList": [
+    {"num":10001,"menu_id":"notice","title":"모의 공지 &amp; 학사 안내","write_dt":"2026-12-14","secret_yn":null,"private_yn":null,"del_yn":null}
+  ],
+  "pagingInfoVO":{"currentPageNo":1,"recordCountPerPage":10,"totalRecordCount":15,"totalPageCount":2}
+}
