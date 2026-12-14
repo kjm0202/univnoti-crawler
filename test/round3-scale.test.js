@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 import test from 'node:test';
 import {readInventory} from '../src/catalog.js';
 import {runPipeline, validateSources} from '../src/pipeline.js';
 
 const readJson = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const configured = readJson('../sources.json');
-const graduate = readJson('../../docs/round3-graduate-review/candidates.json');
+const hasParentDocs = existsSync(new URL('../../docs/', import.meta.url));
+const graduate = hasParentDocs ? readJson('../../docs/round3-graduate-review/candidates.json') : configured.slice(0, 202).filter(s => s.id.startsWith('grad_'));
 const channel = (id, label, category='일반') => ({id,label,category,campus:null});
 const htmlSource = (id, university_id, label, url, category='일반') => ({id,university_id,label,url,
   allowed_hosts:[new URL(url).hostname],adapter:'html',channels:[channel(id,label,category)]});

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {parseHTML} from 'linkedom';
 import {parse} from 'csv-parse/sync';
@@ -9,8 +9,8 @@ import {schoolURL} from '../src/parser.js';
 import {reviewDescriptors,parseBatchPage,parseRound6B3Html,normalizeRound6B3Identity,isRound6B3ReviewedMenuKey} from '../src/round6-b3-layouts.js';
 
 const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
-const candidates=read('../../docs/round6-b3-review/candidates.json');
-const checks=read('../../docs/round6-b3-review/list-checks.json');
+const hasParentDocs=existsSync(new URL('../../docs/',import.meta.url));
+const candidates=hasParentDocs?read('../../docs/round6-b3-review/candidates.json'):reviewDescriptors;
 const fixture=s=>readFileSync(new URL('./fixtures/'+s.id+'.html',import.meta.url),'utf8');
 const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -29,8 +29,11 @@ test('registry, evidence, catalog collisions, seven school reviews',()=>{
  const integrated=ccn.every(s=>{try{return schoolURL(s,s.url).href===s.url;}catch{return false;}});
  validateCatalog(readInventory(),integrated?merged:merged.filter(s=>!ccn.some(c=>c.id===s.id)));
  for(const s of ccn)assert.equal(isRound6B3ReviewedMenuKey(s,new URL(s.url),'sID'),true);
- for(const s of candidates){const r=checks.find(x=>x.source_id===s.id);assert.ok(r);assert.equal(r.descriptor_sha256,sha(JSON.stringify(stable(s))));assert.equal(r.list_url,s.url);assert.equal(r.list_status,200);assert.ok(r.dated_count>0&&r.dated_count<=r.item_count);assert.match(r.checked_at,/Z$/);assert.ok(Number.isFinite(Date.parse(r.checked_at)));assert.equal(r.original.status,200);assert.equal(r.original.title_matches,true);assert.equal(r.original.date_matches,true);assert.equal(r.original.verified,true);assert.equal(new URL(r.original.url).origin,new URL(s.url).origin);}
- for(const name of ['review.csv','board-review.csv']){const records=parse(readFileSync(new URL('../../docs/round6-b3-review/'+name,import.meta.url),'utf8'),{columns:true});assert.equal(records.length,7);assert.equal(new Set(records.map(r=>r['학교명'])).size,7);for(const r of records)assert.equal(r['확인일'],new Date(Date.parse(r['확인시각(UTC)'])+9*3600000).toISOString().slice(0,10));}
+ if(hasParentDocs){
+  const checks=read('../../docs/round6-b3-review/list-checks.json');
+  for(const s of candidates){const r=checks.find(x=>x.source_id===s.id);assert.ok(r);assert.equal(r.descriptor_sha256,sha(JSON.stringify(stable(s))));assert.equal(r.list_url,s.url);assert.equal(r.list_status,200);assert.ok(r.dated_count>0&&r.dated_count<=r.item_count);assert.match(r.checked_at,/Z$/);assert.ok(Number.isFinite(Date.parse(r.checked_at)));assert.equal(r.original.status,200);assert.equal(r.original.title_matches,true);assert.equal(r.original.date_matches,true);assert.equal(r.original.verified,true);assert.equal(new URL(r.original.url).origin,new URL(s.url).origin);}
+  for(const name of ['review.csv','board-review.csv']){const records=parse(readFileSync(new URL('../../docs/round6-b3-review/'+name,import.meta.url),'utf8'),{columns:true});assert.equal(records.length,7);assert.equal(new Set(records.map(r=>r['학교명'])).size,7);for(const r of records)assert.equal(r['확인일'],new Date(Date.parse(r['확인시각(UTC)'])+9*3600000).toISOString().slice(0,10));}
+ }
 });
 
 for(const s of candidates)test(s.id+' synthetic list, dates, original and deduplication',()=>{

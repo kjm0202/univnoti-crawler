@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
 import { readInventory, validateCatalog } from '../src/catalog.js';
@@ -9,7 +9,8 @@ import { parseBatchPage, round6B6Candidates, round6B6Routes, normalizeRound6B6Id
 
 const bundle=new URL('../../docs/round6-b6-review/',import.meta.url);
 const read=name=>JSON.parse(readFileSync(new URL(name,bundle),'utf8'));
-const sources=read('candidates.json'), aliases=read('aliases.json'), evidence=read('list-checks.json');
+const hasParentDocs=existsSync(new URL('../../docs/',import.meta.url));
+const sources=hasParentDocs?read('candidates.json'):round6B6Candidates();
 const fixture=s=>readFileSync(new URL('fixtures/'+s.id+'.'+(s.adapter==='json'?'json':'html'),import.meta.url),'utf8');
 const sorted=v=>Array.isArray(v)?v.map(sorted):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sorted(v[k])])):v;
 const hash=v=>createHash('sha256').update(v).digest('hex');
@@ -18,7 +19,7 @@ const categories=new Set(['일반','학사','장학','학생생활','기숙사',
 
 test('six schools and sixteen nonoverlapping reviewed descriptors',()=>{
   assert.equal(sources.length,16);assert.equal(new Set(sources.map(s=>s.university_id)).size,6);
-  assert.deepEqual(sources,round6B6Candidates());assert.deepEqual(aliases,[]);
+  assert.deepEqual(sources,round6B6Candidates());if(hasParentDocs)assert.deepEqual(read('aliases.json'),[]);
   assert.equal(new Set(sources.map(s=>s.id)).size,16);assert.equal(new Set(sources.map(canonical)).size,16);
   const existing=JSON.parse(readFileSync(new URL('../sources.json',import.meta.url),'utf8')),merged=[...existing];
   for(const s of sources){
@@ -41,7 +42,8 @@ test('six schools and sixteen nonoverlapping reviewed descriptors',()=>{
   assert.deepEqual(gch.request,{method:'POST',encoding:'form',fields:{idx:'161',page:'1',length:'10'}});
 });
 
-test('live evidence, descriptor hashes, review CSV dates and verified originals',()=>{
+test('live evidence, descriptor hashes, review CSV dates and verified originals',{skip:!hasParentDocs},()=>{
+  const evidence=read('list-checks.json');
   assert.equal(evidence.length,16);assert.equal(evidence.reduce((n,e)=>n+e.dated_count,0),205);
   for(const s of sources){
     const e=evidence.find(x=>x.source_id===s.id);assert.ok(e,s.id);

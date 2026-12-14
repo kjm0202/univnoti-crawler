@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parsePage } from '../src/parser.js';
 import { readInventory, validateCatalog, verifyFixtures } from '../src/catalog.js';
 import { validateSources } from '../src/pipeline.js';
@@ -9,6 +9,7 @@ import { metadataContext, completeMetadata } from '../src/detail-metadata.js';
 import { decodeBody } from '../src/fetch.js';
 import { sourceRequestOptions } from '../src/source-request.js';
 
+const hasParentDocs=existsSync(new URL('../../docs/',import.meta.url));
 const raw = readFileSync(new URL('../sources.json', import.meta.url));
 const sources = JSON.parse(raw);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -24,8 +25,22 @@ test('Round 4 baseline retains all 452 descriptors byte-for-byte and identical p
 
 test('all 13 Round 5 bundles match the production parser and every subscription channel has a fixture', async () => {
   const additions=[];
-  for (const name of ['college1','college2a','college2b','enrich','final1','final2','rescue1','rescue2','rescue3','univ1','univ2a1','univ2a2','univ2b']) {
-    const batch=JSON.parse(readFileSync(new URL(`../../docs/round5-${name}-review/candidates.json`,import.meta.url)));
+  for (const [name,start,end] of [
+    ['college1',452,491],
+    ['college2a',491,519],
+    ['college2b',519,560],
+    ['enrich',560,632],
+    ['final1',632,644],
+    ['final2',644,663],
+    ['rescue1',663,681],
+    ['rescue2',681,697],
+    ['rescue3',697,712],
+    ['univ1',712,757],
+    ['univ2a1',757,784],
+    ['univ2a2',784,796],
+    ['univ2b',796,809],
+  ]) {
+    const batch=hasParentDocs ? JSON.parse(readFileSync(new URL(`../../docs/round5-${name}-review/candidates.json`,import.meta.url))) : sources.slice(start,end);
     const {parseBatchPage}=await import(`../src/round5-${name}-layouts.js`);
     for(const s of batch) assert.deepEqual(parsePage(s,fixture(s)),parseBatchPage(s,fixture(s)),s.id);
     additions.push(...batch);

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {parseBatchPage, round6B1Candidates, normalizeRound6B1Identity} from '../src/round6-b1-layouts.js';
 
 const sources=round6B1Candidates();
+const hasParentDocs=existsSync(new URL('../../docs/',import.meta.url));
 const load=s=>readFileSync(new URL('./fixtures/'+s.id+'.html',import.meta.url),'utf8');
 const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
 for (const source of sources) {
@@ -23,7 +24,7 @@ for (const source of sources) {
     }
   });
 }
-test('all reviewed descriptors match live check digest, counts, and originals',()=>{
+test('all reviewed descriptors match live check digest, counts, and originals',{skip:!hasParentDocs},()=>{
   const candidate=JSON.parse(readFileSync(new URL('../../docs/round6-b1-review/candidates.json',import.meta.url)));
   const checks=JSON.parse(readFileSync(new URL('../../docs/round6-b1-review/list-checks.json',import.meta.url)));
   assert.deepEqual(candidate,sources);

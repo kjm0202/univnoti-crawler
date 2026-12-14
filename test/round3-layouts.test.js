@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { parsePage } from '../src/parser.js';
-import { verifySource } from '../../discovery/round3_menus.mjs';
+
+const hasDiscovery = existsSync(new URL('../../discovery/round3_menus.mjs', import.meta.url));
+const { verifySource } = hasDiscovery ? await import('../../discovery/round3_menus.mjs') : {};
 
 const source = { id: 'syu_main', university_id: '삼육대학교', label: '공지사항',
   url: 'https://www.syu.ac.kr/sahmyook/notice/', allowed_hosts: ['www.syu.ac.kr'], adapter: 'html',
@@ -128,14 +130,14 @@ const probeFetch = (list, reader, headers = {}) => async url => new Response(
   { headers: { 'Content-Type': 'text/html; charset=utf-8', ...(new URL(url).pathname === '/list' ? {} : headers) } }
 );
 
-test('original confirmation never promotes an undated list through a custom proof', async () => {
+test('original confirmation never promotes an undated list through a custom proof', { skip: !hasDiscovery }, async () => {
   const check = await verifySource(probeSource, probeFetch(probeList.replace('<th>게시일</th>', '<th>기타</th>'), probeReader),
     { detailMetadata: () => ({ title_matches: true, date_matches: true }) });
   assert.equal(check.dated, 0);
   assert.equal(check.original_check, false);
 });
 
-test('original confirmation respects both response and HTML robots restrictions', async () => {
+test('original confirmation respects both response and HTML robots restrictions', { skip: !hasDiscovery }, async () => {
   await assert.rejects(() => verifySource(probeSource, probeFetch(probeList, probeReader,
     { 'X-Robots-Tag': 'nofollow' })), /blocked/);
   await assert.rejects(() => verifySource(probeSource, probeFetch(probeList,

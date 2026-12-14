@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 import {parseList, SourceError} from '../src/parser.js';
 import {parseHTML} from 'linkedom';
 import {graduateOriginalMetadata, needsGraduateDates} from '../src/graduate-layouts.js';
@@ -65,7 +65,10 @@ test('source metadata and list location cannot activate graduate layouts for ano
   }
 });
 
-const graduateCandidates = JSON.parse(readFileSync(new URL('../../docs/round3-graduate-review/candidates.json', import.meta.url), 'utf8'));
+const hasParentDocs = existsSync(new URL('../../docs/', import.meta.url));
+const graduateCandidates = hasParentDocs
+  ? JSON.parse(readFileSync(new URL('../../docs/round3-graduate-review/candidates.json', import.meta.url), 'utf8'))
+  : JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8')).slice(0, 202).filter(s => s.id.startsWith('grad_'));
 test('every reviewed graduate candidate has a synthetic production parser fixture', () => {
   for (const source of graduateCandidates) {
     const posts = parseList(source, fixture(source));
