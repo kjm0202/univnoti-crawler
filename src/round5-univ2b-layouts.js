@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {parseHTML} from 'linkedom';
+import {checkCheongjuIdentity} from './cheongju.js';
 import {publicationDate, schoolURL, SourceError, mergeNotices} from './parser.js';
 
 const routes = {};
@@ -65,6 +66,7 @@ function detailRoute(source,url,r,requireValue){
   }
 }
 export function normalizeRound5Univ2bIdentity(source,url,requireValue=need){
+  if(checkCheongjuIdentity(source,url))return;
   const r=configFor(source,requireValue);if(!r||url.href===source.url)return;
   detailRoute(source,url,r,requireValue);
   // KBoard UIDs belong to the WordPress installation, not a menu URL.

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { decode } from 'html-entities';
+import { parseCheongju } from './cheongju.js';
 import { parseHTML } from 'linkedom';
 import { parseReviewedLayout } from './reviewed-layouts.js';
 import { parseEmbeddedHtml, parseEmbeddedJson } from './embedded-layouts.js';
@@ -648,7 +649,8 @@ export function parsePage(source, body, pageUrl = source.url) {
     const items = source.adapter === 'json'
       ? (() => {
         const data = json, helpers = { notice, schoolURL, text, requireValue };
-        return parseDirectoryJson(source, data, helpers, pageUrl) ??
+        return parseCheongju(source, data, helpers, pageUrl) ??
+          parseDirectoryJson(source, data, helpers, pageUrl) ??
           parseRound3Json(source, data, helpers) ??
           parseFormJson(source, data, helpers) ?? parseTransportJson(source, data, helpers) ??
           parseRound5College1Json(source, data, helpers) ??

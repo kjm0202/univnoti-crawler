@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { paginationKey, schoolURL, SourceError } from './parser.js';
 import { protectSchoolRequests, readSource } from './fetch.js';
+import { cheongjuLists } from './cheongju.js';
 import { validateSourceRequest } from './source-request.js';
 import { isDirectoryJsonPagination } from './directory-layouts.js';
 
@@ -38,6 +39,7 @@ export function validateSources(sources) {
     const url = schoolURL(source, source.url);
     if (source.board_url) schoolURL(source, source.board_url);
     validateSourceRequest(source);
+    cheongjuLists(source);
     if (source.max_bytes !== undefined && (!Number.isInteger(source.max_bytes) ||
         source.max_bytes < 2_000_000 || source.max_bytes > 8_000_000)) {
       throw new SourceError('bad_source_limit');
@@ -130,7 +132,7 @@ export async function collect({
       source.url !== state.url ||
       JSON.stringify(source.allowed_hosts) !== JSON.stringify(state.allowed_hosts) ||
       !isDeepStrictEqual(source.request ?? null, state.request_config ?? null) ||
-      (source.request && source.board_url !== state.board_url)
+      ((source.request || cheongjuLists(source)) && source.board_url !== state.board_url)
     ) {
       failed++;
       log({ id: state.id, reason: 'source_mismatch' });

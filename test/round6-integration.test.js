@@ -1,3 +1,4 @@
+import { beforeCheongjuMigration } from './cheongju-history.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -7,7 +8,7 @@ import {readInventory,validateCatalog,verifyFixtures} from '../src/catalog.js';
 import {validateSources} from '../src/pipeline.js';
 import {sourceRequestOptions} from '../src/source-request.js';
 import {readSource} from '../src/fetch.js';
-const raw=readFileSync(new URL('../sources.json',import.meta.url));
+const raw=beforeCheongjuMigration(readFileSync(new URL('../sources.json',import.meta.url)));
 const sources=JSON.parse(raw);
 const byId=id=>sources.find(s=>s.id===id);
 const fixture=s=>readFileSync(new URL(`./fixtures/${s.id}.${{html:'html',rss:'xml',json:'json'}[s.adapter]}`,import.meta.url),'utf8');

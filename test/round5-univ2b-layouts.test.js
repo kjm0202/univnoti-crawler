@@ -1,3 +1,4 @@
+import { beforeCheongjuMigration } from './cheongju-history.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
@@ -10,7 +11,7 @@ import {parseBatchPage,round5Univ2bCandidates,round5Univ2bRoutes,normalizeRound5
 const hasParentDocs=existsSync(new URL('../../docs/',import.meta.url));
 const bundle=new URL('../../docs/round5-univ2b-review/',import.meta.url);
 const read=name=>JSON.parse(readFileSync(new URL(name,bundle),'utf8'));
-const sources=hasParentDocs ? read('candidates.json') : JSON.parse(readFileSync(new URL('../sources.json',import.meta.url),'utf8')).slice(796,809);
+const sources=hasParentDocs ? read('candidates.json') : JSON.parse(beforeCheongjuMigration(readFileSync(new URL('../sources.json',import.meta.url),'utf8'))).slice(796,809);
 const fixture=s=>readFileSync(new URL('fixtures/'+s.id+'.html',import.meta.url),'utf8');
 const sorted=x=>Array.isArray(x)?x.map(sorted):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,sorted(x[k])])):x;
 const canonical=u=>{const url=new URL(u);url.searchParams.sort();return url.href};
@@ -18,7 +19,7 @@ const canonical=u=>{const url=new URL(u);url.searchParams.sort();return url.href
 test('13 distinct board descriptors and collision-free inventory',()=>{
   assert.equal(sources.length,13);assert.equal(new Set(sources.map(s=>s.university_id)).size,4);
   assert.deepEqual(sources,round5Univ2bCandidates());
-  const existing=JSON.parse(readFileSync(new URL('../sources.json',import.meta.url),'utf8'));
+  const existing=JSON.parse(beforeCheongjuMigration(readFileSync(new URL('../sources.json',import.meta.url),'utf8')));
   const merged=[...existing];
   for(const s of sources){
     const installed=existing.find(x=>x.id===s.id);

@@ -1,3 +1,4 @@
+import { beforeCheongjuMigration } from './cheongju-history.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -10,7 +11,7 @@ import { decodeBody } from '../src/fetch.js';
 import { sourceRequestOptions } from '../src/source-request.js';
 
 const hasParentDocs=existsSync(new URL('../../docs/',import.meta.url));
-const raw = readFileSync(new URL('../sources.json', import.meta.url));
+const raw = beforeCheongjuMigration(readFileSync(new URL('../sources.json', import.meta.url)));
 const sources = JSON.parse(raw);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const fixture = s => readFileSync(new URL(`./fixtures/${s.id}.${{html:'html',rss:'xml',json:'json'}[s.adapter]}`,import.meta.url),'utf8');

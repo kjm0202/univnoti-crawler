@@ -1,0 +1,48 @@
+{
+  "topArtclList": [
+    {
+      "artclSeq": 900001,
+      "siteId": "www",
+      "setupSeq": 440,
+      "sj": "합성 공지 1 &amp; 안내",
+      "regDt": "2026-12-18T12:01:00",
+      "clsdrYn": "N",
+      "secretYn": "N",
+      "aprvYn": "Y",
+      "trshYn": "N",
+      "pstgYn": "N",
+      "pstgSttus": "N",
+      "blindYn": "N"
+    }
+  ],
+  "artclList": [
+    {
+      "artclSeq": 900001,
+      "siteId": "www",
+      "setupSeq": 440,
+      "sj": "합성 공지 1 &amp; 안내",
+      "regDt": "2026-12-18T12:01:00",
+      "clsdrYn": "N",
+      "secretYn": "N",
+      "aprvYn": "Y",
+      "trshYn": "N",
+      "pstgYn": "N",
+      "pstgSttus": "N",
+      "blindYn": "N"
+    },
+    {
+      "artclSeq": 900002,
+      "siteId": "www",
+      "setupSeq": 440,
+      "sj": "합성 공지 2 &amp; 안내",
+      "regDt": "2026-12-17T12:01:00",
+      "clsdrYn": "N",
+      "secretYn": "N",
+      "aprvYn": "Y",
+      "trshYn": "N",
+      "pstgYn": "N",
+      "pstgSttus": "N",
+      "blindYn": "N"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import robotsParser from 'robots-parser';
 import { mergeNotices, parsePage, publicationDate, schoolURL, SourceError } from './parser.js';
+import { cheongjuLists, cheongjuTab } from './cheongju.js';
 import { sourceRequestOptions } from './source-request.js';
 import { isRound6B5JsonSource } from './round6-b5-layouts.js';
 import { isReviewedFormJsonSource } from './form-layouts.js';
@@ -244,6 +245,11 @@ async function once(source, url, state, fetcher) {
   if (source.adapter === 'json') headers.Accept = (isReviewedFormJsonSource(source) || isRound6B5JsonSource(source))
     ? 'application/json, text/javascript, */*; q=0.01'
     : 'application/json, application/hal+json';
+  const tab = cheongjuTab(source, url);
+  if (tab) {
+    headers['X-K2-Handlebars'] = 'json';
+    headers.Referer = tab.page;
+  }
   if (!source.request && validator(state.etag)) headers['If-None-Match'] = state.etag;
   if (!source.request && validator(state.last_modified)) headers['If-Modified-Since'] = state.last_modified;
   const response = await fetcher(url, {
@@ -307,6 +313,20 @@ async function readPage(source, url, state, fetcher, wait) {
 
 export async function readSource(source, state, fetcher, wait = delay) {
   const url = schoolURL(source, source.url).href;
+  const tabs = cheongjuLists(source);
+  if (tabs) {
+    // A changed tab must not be hidden by a 304 or a failure on another tab.
+    const seen = new Map();
+    let bytes = 0;
+    for (const tab of tabs) {
+      const page = await readPage(source, schoolURL(source, tab.list).href, {}, fetcher, wait);
+      mergeNotices(seen, page.items);
+      bytes += page.bytes;
+    }
+    if (seen.size > 500) throw new SourceError('unexpected_count');
+    const items = [...seen.values()].sort((a, b) => b.published_at.localeCompare(a.published_at));
+    return { items, bytes, etag: null, last_modified: null };
+  }
   const metadata = metadataContext(source);
   if (!source.pagination) {
     const page = await readPage(source, url, state, fetcher, wait);

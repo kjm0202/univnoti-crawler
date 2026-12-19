@@ -15448,11 +15448,11 @@
     "id": "cju_main",
     "university_id": "청주대학교",
     "label": "통합 공지사항",
-    "url": "https://www.cju.ac.kr/www/selectBbsNttList.do?bbsNo=881&key=4577&",
+    "url": "https://www.cju.ac.kr/bbs/www/440/artclList.do",
     "allowed_hosts": [
       "www.cju.ac.kr"
     ],
-    "adapter": "html",
+    "adapter": "json",
     "channels": [
       {
         "id": "cju_main",
@@ -15460,17 +15460,18 @@
         "category": "일반",
         "campus": null
       }
-    ]
+    ],
+    "board_url": "https://www.cju.ac.kr/www/2736/subview.do"
   },
   {
     "id": "cju_jobs",
     "university_id": "청주대학교",
     "label": "채용공고",
-    "url": "https://www.cju.ac.kr/www/selectBbsNttList.do?bbsNo=882&key=4579&",
+    "url": "https://www.cju.ac.kr/bbs/www/589/artclList.do",
     "allowed_hosts": [
       "www.cju.ac.kr"
     ],
-    "adapter": "html",
+    "adapter": "json",
     "channels": [
       {
         "id": "cju_jobs",
@@ -15478,7 +15479,8 @@
         "category": "취업/인턴",
         "campus": null
       }
-    ]
+    ],
+    "board_url": "https://www.cju.ac.kr/www/2868/subview.do"
   },
   {
     "id": "ptu_main",
