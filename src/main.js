@@ -6,6 +6,7 @@ import sources from '../sources.json' with { type: 'json' };
 import { readInventory, validateCatalog } from './catalog.js';
 import { protectSchoolRequests, readSource } from './fetch.js';
 import { runPipeline } from './pipeline.js';
+import { writeRunSummary } from './run-summary.js';
 import { SourceError } from './parser.js';
 import { installTrustedIntermediates } from './tls-intermediates.js';
 
@@ -42,9 +43,17 @@ async function run(fetcher) {
     }),
   });
   try {
-    const stats = await runPipeline({ sources, db, messaging: getMessaging(app), fetcher, collectUntil });
+    let summary;
+    const stats = await runPipeline({
+      sources, db, messaging: getMessaging(app), fetcher, collectUntil,
+      report: result => { summary = result; },
+    });
+    writeRunSummary(stats.skipped ? 'skipped' : summary);
     console.log(JSON.stringify(stats));
     if (stats.failed) process.exitCode = 1;
+  } catch (error) {
+    writeRunSummary('interrupted');
+    throw error;
   } finally {
     await deleteApp(app);
   }

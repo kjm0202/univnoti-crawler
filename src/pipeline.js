@@ -364,6 +364,26 @@ async function sendBatch(db, messaging, wait, batch) {
   return outcomes;
 }
 
+// The Edge Function claims at most 500 membership updates. One full response
+// does not establish that the next affected channel is ready to receive FCM.
+// Only the database decides which jobs are due or safe to claim.
+async function syncTopics(db, lease) {
+  let processed = 0, failed = 0;
+  for (;;) {
+    await lease.check();
+    const { data, error } = await db.functions.invoke('sync-topics', { body: {} });
+    const count = data?.processed ?? 0;
+    const retry = data?.failed ?? 0;
+    if (error || data?.ok !== true || !Number.isSafeInteger(count) ||
+        count < 0 || count > 500 || !Number.isSafeInteger(retry) || retry < 0 || retry > count) {
+      throw new SourceError('topic_sync_failed');
+    }
+    processed += count;
+    failed += retry;
+    if (count < 500) return { processed, failed };
+  }
+}
+
 export async function runPipeline(args) {
   const { db, fetcher, log = console.log } = args;
   const p_owner = randomUUID();
@@ -382,15 +402,17 @@ export async function runPipeline(args) {
     }
     // Subscription changes are handled on demand by the app's Edge Function.
     // Drain outstanding retries before sending, including when the school network is down.
-    await lease.check();
-    const { data, error } = await db.functions.invoke('sync-topics', { body: {} });
-    if (error || !data?.ok) throw new Error('topic_sync_failed');
+    const topics = await syncTopics(db, lease);
     const delivery = await deliver({ ...args, lease, log });
+    args.report?.({
+      collected: collection.checked, sourceErrors: collection.failed, queued: collection.queued,
+      topics: topics.processed, topicRetries: topics.failed, accepted: delivery.sent, rejected: delivery.failed,
+    });
     return {
       checked: collection.checked,
       queued: collection.queued,
       sent: delivery.sent,
-      failed: collection.failed + (data.failed ?? 0) + delivery.failed,
+      failed: collection.failed + topics.failed + delivery.failed,
     };
   } finally {
     await lease.stop();

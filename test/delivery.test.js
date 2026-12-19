@@ -238,3 +238,54 @@ test('the heartbeat continues while a single FCM call is still outstanding', asy
   t.mock.timers.tick(5 * 60_000);
   assert.equal(env.events.at(-1),'release_crawler_lease');
 });
+
+test('finish all full topic pages before delivering to the newly ready channel', async () => {
+  const env = running(2);
+  const pages = [500, 500, 2];
+  const sent = env.messaging.sendEach;
+  env.db.functions.invoke = async name => {
+    assert.equal(name, 'sync-topics');
+    const processed = pages.shift();
+    assert.ok(processed);
+    env.tick(240_000);
+    return {data: {ok: true, processed, failed: processed === 2 ? 1 : 0}};
+  };
+  env.messaging.sendEach = batch => {
+    assert.equal(pages.length, 0);
+    return sent(batch);
+  };
+  let counts;
+  env.report = result => { counts = result; };
+  const stats = await runPipeline(env);
+  assert.equal(stats.failed, 1);
+  assert.equal(env.sent.length, 2);
+  assert.deepEqual(counts, {
+    collected: 0, queued: 0, sourceErrors: 0,
+    topics: 1002, topicRetries: 1, accepted: 2, rejected: 0,
+  });
+  assert.equal(env.events.at(-1), 'release_crawler_lease');
+});
+
+test('a full topic page followed by a sync failure never sends to a stale audience', async () => {
+  const env = running(1);
+  let calls = 0;
+  env.db.functions.invoke = async () => ++calls === 1
+    ? {data: {ok: true, processed: 500, failed: 0}}
+    : {error: new Error('private')};
+  await assert.rejects(runPipeline(env), /topic_sync_failed/);
+  assert.equal(calls, 2);
+  assert.equal(env.sent.length, 0);
+  assert.equal(env.events.at(-1), 'release_crawler_lease');
+});
+
+test('page the topic queue only for valid counts and verify an exact multiple', async () => {
+  const env = running(1);
+  let calls = 0;
+  env.db.functions.invoke = async () => ({data: {ok:true, processed: ++calls === 1 ? 500 : 0}});
+  assert.equal((await runPipeline(env)).sent, 1);
+  assert.equal(calls, 2);
+  for (const invalid of [501, '500', -1, .5]) {
+    env.db.functions.invoke = async () => ({data: {ok: true, processed: invalid}});
+    await assert.rejects(runPipeline(env), /topic_sync_failed/);
+  }
+});
