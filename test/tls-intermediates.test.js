@@ -11,10 +11,10 @@ import { intermediatePins, installTrustedIntermediates, verifiedIntermediates } 
 
 const fingerprint = (pem) => createHash('sha256').update(new X509Certificate(pem).raw).digest('hex');
 
-test('six exact DER pins match valid public intermediate CAs signed by Node roots', () => {
+test('seven exact DER pins match valid public intermediate CAs signed by Node roots', () => {
   const certificates = verifiedIntermediates().map((p) => new X509Certificate(p));
   const roots = tls.rootCertificates.map((p) => new X509Certificate(p));
-  assert.equal(certificates.length, 6);
+  assert.equal(certificates.length, 7);
   assert.deepEqual(certificates.map((c) => fingerprint(c.raw)).sort(), Object.values(intermediatePins).sort());
   for (const cert of certificates) {
     assert.equal(cert.ca, true);

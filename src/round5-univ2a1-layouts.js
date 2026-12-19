@@ -118,7 +118,8 @@ export function parseRound5Univ2a1Html(source,document,{notice,schoolURL,require
       const id=a.getAttribute('data-id');requireValue(digits.test(id??'')&&href==='javascript:','bad_detail_url');
       const u=new URL(source.url);u.pathname=u.pathname.replace('List.do','Info.do');u.searchParams.set('nttSn',id);href=u.href;
     }
-    // Three observed Inje external-link rows have no school-hosted original.
+    // Skip approved external referrals without following them or adding trusted hosts.
+    if(source.id==='inje_main'&&/^https:\/\/cms\.inje\.ac\.kr\/ilac\/community\/notice\.do(?:\?|$)/.test(href))continue;
     if(source.id==='inje_main'&&/^https:\/\/(?:injemuseum\.imweb\.me\/(?:home|article)\/\?|hackathon2026\.fleecylake\.chatgpt\.site\/$)/.test(href))continue;
     const u=schoolURL(source,href,{stripSession:true});detail(source,u,r,requireValue);
     const node=a.cloneNode(true);node.querySelectorAll('.new,.sr-only,.blind,.sound_only,.b-m-con,.kboard-default-new-notify,.kboard-new-notify,script,style').forEach(n=>n.remove());

@@ -97,7 +97,7 @@ POST 원본은 DB 승인 정보의 `request_config`와 `board_url`까지 대조�
 
 [원문 날짜 보강](src/detail-metadata.js)은 검토된 KBoard·IGSE 목록에 전체 날짜가 없는 경우에만 실행한다. 목록 제목과 원문 제목이 일치하고 전체 연월일이 명시되어야 한다. 원본 하나의 모든 페이지가 원문 8건 예산과 검증 날짜 캐시를 공유하며 반복 고정글은 다시 요청하지 않는다. 캐시와 다른 제목, 정책 제한, 날짜 누락, 한도 초과 또는 중간 페이지 오류가 있으면 전체 수집을 실패 처리하며 부분 결과를 ingest하지 않는다. 일시적인 실패에서는 DB의 성공 기준선과 조건부 요청 값을 보존한다. `blocked`는 기존 SQL의 비활성화 트리거가 이 값을 초기화하므로, 운영자 재승인 뒤 첫 목록을 무알림 기준선으로 다시 저장한다. `robots_disallowed`는 활성 상태와 기존 기준선을 유지하고 재시도 대기한다.
 
-## 15분 주기 배포
+## 20분 주기 배포
 
 [워크플로](.github/workflows/notices.yml)는 `main` 브랜치의 외부 실행 요청만 받는다. 운영에 필요한 DB와 서버 함수, 앱은 별도로 관리한다. 예약 등록 전 [GitHub Actions 이용 조건](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)과 [Tailscale 요금제](https://tailscale.com/pricing)를 확인한다.
 
@@ -111,7 +111,7 @@ POST 원본은 DB 승인 정보의 `request_config`와 `board_url`까지 대조�
 
 1. 워크플로를 수동 실행해 오프라인 검사가 성공하는지 확인한다. Tailscale 출구 노드 사용 권한은 전용 태그에 부여한다. 비밀 키는 모바일 앱과 설정 파일에 넣지 않는다.
 2. 서버와 소스 준비가 끝난 뒤 `CRAWLER_ENABLED`를 켜고 처음 실행한다. 학교 요청만 로컬 프록시를 거치며 Supabase와 FCM은 러너에서 직접 연결한다. 출구 노드 확인이 실패하면 학교 요청을 건너뛰고 기존 대기열만 처리한 후 실패로 종료한다.
-3. [cron-job.org](https://cron-job.org/en/faq/)에서 15분 간격으로 [GitHub 실행 API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)에 POST를 설정한다. 주소는 `https://api.github.com/repos/kjm0202/univnoti-crawler/actions/workflows/notices.yml/dispatches`이다. JSON 본문은 `{"ref":"main"}`이다. `Authorization`은 해당 저장소의 Actions 쓰기만 가능한 전용 토큰을 사용한 `Bearer` 형식으로 지정한다. `Content-Type`은 `application/json`이다. 중복 예약은 만들지 않는다.
+3. [cron-job.org](https://cron-job.org/en/faq/)에서 20분 간격으로 [GitHub 실행 API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)에 POST를 설정한다. 주소는 `https://api.github.com/repos/kjm0202/univnoti-crawler/actions/workflows/notices.yml/dispatches`이다. JSON 본문은 `{"ref":"main"}`이다. `Authorization`은 해당 저장소의 Actions 쓰기만 가능한 전용 토큰을 사용한 `Bearer` 형식으로 지정한다. `Content-Type`은 `application/json`이다. 중복 예약은 만들지 않는다.
 4. 예약 서비스의 응답은 실행 요청 접수 결과다. 실제 작업 상태는 Actions 실행 결과, `public.crawl_sources`의 `last_checked_at`, `last_success_at`, `last_error`, `retry_at`과 서버 전용 `private.notification_outbox`에서 확인한다. 외부 예약과 스토어 등록, 원격 배포는 이 저장소의 명령만으로 수행되지 않는다.
 
 ## 장애 및 중복 처리
@@ -120,7 +120,8 @@ POST 원본은 DB 승인 정보의 `request_config`와 `board_url`까지 대조�
 - 화성의과학대처럼 정상적인 robots 텍스트를 `text/html`로 표시하는 서버는 본문이 명확한 정책 지시문으로만 구성된 경우에 한해 해석한다. `User-agent`와 `Allow` 또는 `Disallow`를 요구하며, HTML·오류 페이지·알 수 없는 행은 보류한다. 경로 금지와 요청 간격은 그대로 적용한다.
 - 2026-12-12에 기존 원본 57개의 주소를 robots 규칙으로 점검한 결과 52개가 통과했다. 광주과학기술원과 한국영상대학교의 경로는 제한되어 있었다. 경희대학교는 정책 주소에 HTML을 반환했고, 울산대학교는 주소를 리디렉션했다. 제주대학교는 해당 점검 환경에서 TLS 인증서 검증에 실패했다. 아주대학교는 30초 요청 간격을 적용한다. 이 점검에서는 정책 파일만 요청했다. 후속 확인에서 대구가톨릭대학교도 정책 파일 응답이 불안정해 보류했다.
 - 한 페이지 목록의 HTTP 304는 기존 목록을 유지하고 성공 시각만 갱신한다. 목록에서 HTTP 403 및 차단 안내를 받으면 해당 소스를 비활성화하고 같은 호스트의 다른 요청도 이번 실행에서 중단한다. HTTP 429 및 `Retry-After` 응답으로 대기 중인 소스가 있으면 그 기간에는 같은 호스트의 다른 목록도 보류한다. 이용 조건과 허용 경로를 확인한 후 재활성화한다.
-- 처음 확인하는 목록과 마지막 확인이 오래된 목록부터 읽는다. 실행 7분 후부터 새 목록 요청을 보류하고 발송 대기열 처리를 계속한다. 수집기 전체 제한은 10분이다. 응답이 첨부파일이거나 지원하는 목록 형식이 아니면 본문을 읽기 전에 취소한다.
+- 처음 확인하거나 마지막 확인이 오래된 목록부터 읽는다. 수집기 시작 후 10분이 되면 새 학교 요청을 중단하고 구독 동기화, 푸시 발송, 실행 잠금 해제를 진행한다. 수집기 전체 제한은 15분이다. Actions 작업은 설치·검증·프록시 준비와 종료를 포함해 최대 19분이다. 첨부파일과 지원하지 않는 목록 형식은 본문을 읽기 전에 취소한다.
+- 발송 대상은 200건씩 처음부터 다시 읽는다. 성공 및 재시도 예약을 기록하고, 같은 실행에서 동일 공지 ID를 두 번 시도하지 않는다. 25건씩 발송하며 기록은 5건씩 병렬 처리한다. 10페이지 또는 시작 후 13분에 도달하면 새 발송을 멈추고 진행 중인 결과를 기록한다. 로그에 `deferred: true`가 남으면 대기열을 확인한다.
 - 대기열은 공지와 함께 DB 트랜잭션으로 생성한다. 첫 수집 이후 한 목록에서 새로운 원문이 25건을 초과하면 해당 목록의 저장과 발송을 보류한다. 일시에 많은 글이 게시된 경우와 링크 구조가 변경된 경우를 구분한다.
 - 구독 변경은 `sync-topics`에서 재시도한다. 미처리 구독 변경이 있는 채널은 DB가 발송 대상에서 제외한다. 하나의 공지가 여러 항목에 해당하면 최대 5개 [FCM 토픽을 조건식으로 결합](https://firebase.google.com/docs/cloud-messaging/send-topic-messages)한다.
 - 발송 후 DB 응답이 유실되면 완료 기록만 재시도한다. 수락된 25건 중 한 기록이 계속 실패해도 나머지 모든 기록 그룹을 끝까지 시도한 뒤 다음 발송 배치를 중단한다. FCM 접수와 DB 저장 사이에 작업이 중단되면 다시 발송될 수 있다는 근본적인 구간은 남는다. 앱에 전달하는 데이터는 `notice_id`이며, Android 표시 태그와 APNs 병합 키는 공지별로 고정한다. 오프라인 기기에 전달할 수 있는 시간은 발송 요청부터 최대 1시간으로 설정한다. [FCM 메시지 수명](https://firebase.google.com/docs/cloud-messaging/customize-messages/setting-message-lifespan)

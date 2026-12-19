@@ -184,7 +184,14 @@ export function parseReviewedLayout(source, document, { notice, schoolURL, text,
   const badges = ['.new', '.new-icon', '.sr-only', '.blind', '.mshow', 'img', 'script', 'style'];
   if (layout.titleBadge) badges.push(layout.titleBadge);
   const badgeSelector = badges.join(', ');
-  return [...document.querySelectorAll(layout.rows)].map((row) => {
+  return [...document.querySelectorAll(layout.rows)].filter(row => {
+    // The academic board publishes some pinned rows across all four boards.
+    // Keep them on the original subscription only.
+    if (source.id !== 'sungshin_main' || !row.matches('tr.headline') ||
+        !row.querySelector('td._artclTdNum ._artclTnotice')) return true;
+    const href = row.querySelector(layout.link)?.getAttribute('href');
+    return !/^\/bbs\/main_kor\/3181\/[1-9]\d{0,19}\/artclView\.do$/.test(href);
+  }).map((row) => {
     const anchor = requireValue(row.querySelector(layout.link ?? layout.title), 'missing_link');
     const href = anchor.getAttribute(layout.linkAttribute ?? 'href');
     const match = layout.linkPattern ? requireValue(layout.linkPattern.exec(href), 'missing_link') : null;

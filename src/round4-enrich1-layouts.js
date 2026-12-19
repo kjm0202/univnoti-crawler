@@ -285,11 +285,14 @@ export function parseRound4Enrich1Html(source, document, {notice,schoolURL,text,
     case 'mju':
     case 'sungshin': {
       const board=requireValue(config.board,'unverified_list_route');
-      return rows(config.family==='mju'?'table.artclTable tbody tr':'table.artclTable.artclHorNum1 tbody tr').map(row=>{
+      return rows(config.family==='mju'?'table.artclTable tbody tr':'table.artclTable.artclHorNum1 tbody tr').flatMap(row=>{
         const a=unique(row,'td._artclTdTitle a.artclLinkView',requireValue,'missing_link');
         const detail=schoolURL(source,a.getAttribute('href'),{stripSession:true});
         const m=requireValue(/^\/bbs\/(main_kor|mjukr)\/(\d+)\/([1-9]\d{0,19})\/artclView\.do$/.exec(detail.pathname),'bad_detail_url');
         requireValue(m[1]===(config.family==='mju'?'mjukr':'main_kor'),'bad_detail_url');
+        if (config.family === 'sungshin' && board !== '3181' && m[2] === '3181' &&
+            !detail.search && !detail.hash && row.matches('tr.headline') &&
+            row.querySelector('td._artclTdNum ._artclTnotice')) return [];
         requireValue(board===m[2]&&!detail.search,'bad_detail_url');
         return emit(text(unique(a,'strong',requireValue,'missing_title')),detail.href,text(unique(row,'td._artclTdRdate',requireValue,'missing_date')));
       });

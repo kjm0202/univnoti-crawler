@@ -8,6 +8,8 @@ import { completeMetadata, metadataContext } from './detail-metadata.js';
 import { hasBlockedRobotsContent, hasBlockedDirectMissingRobotsContent, hasRobotsDirective, isReviewedErrorRedirect, isReviewedMissingRobots } from './reviewed-robots.js';
 
 const maxBytes = 2_000_000;
+// The YSU campus board can take more than twelve seconds to return headers.
+const timeoutFor = url => new URL(url).hostname === 'www.ysu.ac.kr' ? 25_000 : 12_000;
 const agent = 'UnivNoti';
 const userAgent = agent + '/1.0 (university notice list reader)';
 
@@ -102,7 +104,7 @@ export function protectSchoolRequests(fetcher, wait = delay, until = Infinity, {
       return await fetcher(url, {
         ...options,
         redirect: 'manual',
-        signal: AbortSignal.timeout(Math.min(12_000, remaining)),
+        signal: AbortSignal.timeout(Math.min(timeoutFor(url), remaining)),
       });
     } catch (error) {
       if (Date.now() >= until) throw new SourceError('collection_budget_exhausted');
@@ -248,7 +250,7 @@ async function once(source, url, state, fetcher) {
     ...options,
     headers,
     redirect: 'manual',
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(timeoutFor(url)),
   });
   if (response.status === 429 || response.headers.has('retry-after')) {
     await response.body?.cancel();
@@ -276,7 +278,11 @@ async function once(source, url, state, fetcher) {
     await response.body?.cancel();
     throw new SourceError('unsupported_content_type');
   }
-  const { body, bytes } = await decodeBody(response, source.max_bytes ?? maxBytes);
+  // GCH embeds large inline content even on its 10-row list. Keep the
+  // expanded decompression budget local to this verified POST route.
+  const byteLimit = source.id === 'gch_career' && source.url === 'https://career.gch.ac.kr/board/selectboardList.json'
+    ? 4_000_000 : maxBytes;
+  const { body, bytes } = await decodeBody(response, source.max_bytes ?? byteLimit);
   return {
     ...parsePage(source, body, url),
     bytes,

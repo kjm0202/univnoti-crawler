@@ -262,51 +262,80 @@ async function acknowledge(db, id, error, wait) {
   }
 }
 
-export async function deliver({ db, messaging, wait = delay }) {
-  const pending = await rpc(db, 'pending_notifications', { p_limit: 200 });
+// Re-read the head after receipts commit. OFFSET would skip rows because
+// successful sends and failures in backoff disappear from the next query.
+const pageSize = 200;
+const maxPages = 10;
+
+export async function deliver({ db, messaging, wait = delay, deliverUntil = Infinity, now = Date.now }) {
+  const attempted = new Set();
   let failed = 0,
     sent = 0;
-  for (let start = 0; start < pending.length; start += 25) {
-    const batch = pending.slice(start, start + 25);
-    const valid = [],
-      outcomes = new Map();
-    for (const item of batch) {
-      try {
-        valid.push({ item, message: buildMessage(item) });
-      } catch {
-        outcomes.set(item.notice_id, 'bad_message');
-      }
+  for (let page = 0; page < maxPages; page++) {
+    if (now() >= deliverUntil) return { sent, failed, deferred: true };
+    const pending = await rpc(db, 'pending_notifications', { p_limit: pageSize });
+    const fresh = pending.filter(({ notice_id }) => {
+      const id = String(notice_id);
+      if (attempted.has(id)) return false;
+      attempted.add(id);
+      return true;
+    });
+    for (let start = 0; start < fresh.length; start += 25) {
+      // Always finish receipts for a batch already handed to FCM.
+      if (now() >= deliverUntil) return { sent, failed, deferred: true };
+      const batch = fresh.slice(start, start + 25);
+      const outcome = await sendBatch(db, messaging, wait, batch);
+      sent += outcome.sent;
+      failed += outcome.failed;
     }
-    if (valid.length) {
-      let responses;
-      try {
-        ({ responses } = await messaging.sendEach(valid.map((v) => v.message)));
-      } catch {
-        responses = [];
-      }
-      for (const [i, { item }] of valid.entries()) {
-        const response = responses[i];
-        outcomes.set(item.notice_id, response?.success ? null : 'fcm_error');
-      }
-    }
-    // Keep database connections bounded and finish all acknowledgements before releasing the lease.
-    let ackFailed = false;
-    for (let i = 0; i < batch.length; i += 5) {
-      const results = await Promise.allSettled(
-        batch.slice(i, i + 5).map(async ({ notice_id }) => {
-          const error = outcomes.get(notice_id);
-          await acknowledge(db, notice_id, error, wait);
-          if (error) failed++;
-          else sent++;
-        })
-      );
-      if (results.some((v) => v.status === 'rejected')) ackFailed = true;
-    }
-    // FCM has already accepted this batch. One unavailable receipt must not skip
-    // the remaining successful receipts and cause avoidable resend on recovery.
-    // Do not send a new batch while any receipt remains uncertain.
-    if (ackFailed) throw new Error('ack_failed');
+    if (pending.length < pageSize) return { sent, failed };
+    if (!fresh.length) break;
   }
+  // Capacity reached or SQL returned only previously attempted rows.
+  return { sent, failed, deferred: true };
+}
+
+async function sendBatch(db, messaging, wait, batch) {
+  let failed = 0,
+    sent = 0;
+  const valid = [],
+    outcomes = new Map();
+  for (const item of batch) {
+    try {
+      valid.push({ item, message: buildMessage(item) });
+    } catch {
+      outcomes.set(item.notice_id, 'bad_message');
+    }
+  }
+  if (valid.length) {
+    let responses;
+    try {
+      ({ responses } = await messaging.sendEach(valid.map((v) => v.message)));
+    } catch {
+      responses = [];
+    }
+    for (const [i, { item }] of valid.entries()) {
+      const response = responses[i];
+      outcomes.set(item.notice_id, response?.success ? null : 'fcm_error');
+    }
+  }
+  // Keep database connections bounded and finish all acknowledgements before releasing the lease.
+  let ackFailed = false;
+  for (let i = 0; i < batch.length; i += 5) {
+    const results = await Promise.allSettled(
+      batch.slice(i, i + 5).map(async ({ notice_id }) => {
+        const error = outcomes.get(notice_id);
+        await acknowledge(db, notice_id, error, wait);
+        if (error) failed++;
+        else sent++;
+      })
+    );
+    if (results.some((v) => v.status === 'rejected')) ackFailed = true;
+  }
+  // FCM has already accepted this batch. One unavailable receipt must not skip
+  // the remaining successful receipts and cause avoidable resend on recovery.
+  // Do not send a new batch while any receipt remains uncertain.
+  if (ackFailed) throw new Error('ack_failed');
   return { sent, failed };
 }
 
@@ -334,6 +363,7 @@ export async function runPipeline(args) {
       checked: collection.checked,
       queued: collection.queued,
       sent: delivery.sent,
+      ...(delivery.deferred ? { deferred: true } : {}),
       failed: collection.failed + (data.failed ?? 0) + delivery.failed,
     };
   } finally {

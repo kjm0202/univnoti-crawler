@@ -116,6 +116,7 @@ const definitions = [
   },
   {
     "family": "gangdong",
+    "extra": "DAE_NOTICE_IMPL",
     "source": {
       "id": "gangdong_recruitment",
       "university_id": "강동대학교",
@@ -160,6 +161,7 @@ const definitions = [
   },
   {
     "family": "gangdong",
+    "extra": "DAE_NOTICE_BID",
     "source": {
       "id": "gangdong_bid",
       "university_id": "강동대학교",

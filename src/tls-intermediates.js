@@ -2,10 +2,12 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import tls from 'node:tls';
 
-// The six public issuers reviewed in docs/round4-probe/tls-report.md.
+// Six original public issuers and the DigiCert RapidSSL G5 intermediate
+// used after the December 2026 Daeshin certificate renewal.
 // These are hashes of the exact DER bytes, not OpenSSL's name-formatted
 // fingerprint output (which differs in OpenSSL 4.1.1 with -nameopt RFC2253).
 export const intermediatePins = Object.freeze({
+  'RapidSSL G5 TLS RSA4096 SHA384 2022 CA1': 'bb320985266f61c5d182724f15cec428a698ed71262b4e097cb11aed8a41aae6',
   'Sectigo Public Server Authentication CA DV R36': '8c54c334b66ba4e426772af4a3f9136c19a1aec729fdb28c535c07a5a4ef22e0',
   'Sectigo Public Server Authentication CA OV R36': '6542d176bed50f193c0ce297ae44ecd8a0a86bec2ede682769344059b4e78530',
   'Sectigo RSA Organization Validation Secure Server CA': '72a34ac2b424aed3f6b0b04755b88cc027dccc806fddb22b4cd7c47773973ec0',

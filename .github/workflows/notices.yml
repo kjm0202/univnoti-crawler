@@ -1,6 +1,6 @@
 name: University notices
 
-# cron-job.org calls workflow_dispatch every 15 minutes. No second scheduler.
+# cron-job.org calls workflow_dispatch every 20 minutes. No second scheduler.
 on:
   workflow_dispatch:
 
@@ -16,7 +16,8 @@ jobs:
   collect:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Allow four minutes for setup and cleanup around the 15-minute crawler.
+    timeout-minutes: 19
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

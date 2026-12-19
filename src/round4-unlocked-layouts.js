@@ -162,7 +162,11 @@ function checkedDetail(layout, source, raw, schoolURL, requireValue) {
     const central = url.pathname === (layout.detailPath ?? list.pathname);
     const local = !!layout.localCategoryId && url.pathname === list.pathname &&
       keyIs(url, 'noCat', layout.localCategoryId) && keyIs(url, 'srCategoryId', layout.localCategoryId);
-    good = (central || local) && keyIs(url, 'mode', 'view') &&
+    const education = layout.general && family === 'hongik' && (
+      (url.pathname === '/kr/education/notice-undergrad.do' && ['23','24'].includes(url.searchParams.get('noCat'))) ||
+      (url.pathname === '/kr/education/notice-grad.do' && ['379','380','742'].includes(url.searchParams.get('noCat')))
+    );
+    good = (central || local || education) && keyIs(url, 'mode', 'view') &&
       articleId(url, 'articleNo') && permittedKeys(url, ['mode','articleNo','article.offset','articleLimit',
         'noCat','srCategoryId','srSearchKey','srSearchVal','srStartDt','srEndDt','searchKey','searchVal']);
     if (layout.categoryId) good &&= local || keyIs(url, 'noCat', layout.categoryId);
@@ -314,7 +318,9 @@ export function parseRound4UnlockedHtml(source, document, { notice, schoolURL, t
     const detail = checkedDetail(layout, source, href, schoolURL, requireValue);
     // Undergrad 학사/장학 each have their own source. The main newscenter
     // also contains these same articleNo/noCat combinations; exclude them.
-    if (layout.general && ['500','501'].includes(detail.searchParams.get('noCat'))) return [];
+    if (layout.general && (['500','501'].includes(detail.searchParams.get('noCat')) ||
+        detail.pathname === '/kr/education/notice-undergrad.do' ||
+        (detail.pathname === '/kr/education/notice-grad.do' && keyIs(detail, 'noCat', '379')))) return [];
     return [notice(source, [source.channels[0].id], title, detail.href, expandDate(layout, date, requireValue))];
   });
 }

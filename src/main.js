@@ -42,7 +42,7 @@ async function run(fetcher) {
     }),
   });
   try {
-    const stats = await runPipeline({ sources, db, messaging: getMessaging(app), fetcher, collectUntil });
+    const stats = await runPipeline({ sources, db, messaging: getMessaging(app), fetcher, collectUntil, deliverUntil });
     console.log(JSON.stringify(stats));
     if (stats.failed) process.exitCode = 1;
   } finally {
@@ -76,12 +76,14 @@ async function main([mode, id]) {
 }
 
 // Reserve time for subscription synchronization, delivery and releasing the lease.
-const collectUntil = Date.now() + 7 * 60_000;
+const collectUntil = Date.now() + 10 * 60_000;
+// Leave time for in-flight acknowledgements, SDK shutdown and lease release.
+const deliverUntil = collectUntil + 3 * 60_000;
 // End before the next scheduled run and before the database lease expires.
 const deadline = setTimeout(() => {
   console.error('Crawler deadline reached');
   process.exit(1);
-}, 10 * 60_000);
+}, 15 * 60_000);
 try {
   await main(process.argv.slice(2));
 } catch (error) {

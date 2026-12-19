@@ -415,8 +415,12 @@ function rowLink(source, raw, config, requireValue) {
     requireValue(match[1]===config.site&&match[2]===config.board,'bad_detail_url');
     return '/bbs/'+match[1]+'/'+match[2]+'/'+match[3]+'/artclView.do';
   }
-  // Two reviewed lists publish external resources directly as title links.
+  // Reviewed lists publish external resources directly as title links.
   // These rows have no school-hosted article; never send requests to them.
+  if(source.id==='ks_main'&&[
+    'https://apps.ks.ac.kr/profappl/servlet/profappl1.Manager?cmd=notice',
+    'https://apps.ks.ac.kr/eprofappl/eprofappl/index.jsp',
+  ].includes(raw))return null;
   if(source.id==='ks_academic'&&/^https:\/\/app\.notion\.com\/p\//.test(raw))return null;
   if(source.id==='kduniv_recruit'&&/^https:\/\/www\.kangwon\.ac\.kr\/ko\/bbs\/716\/detail\.do\?pstSn=[1-9]\d*$/.test(raw))return null;
   return raw;

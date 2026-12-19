@@ -555,10 +555,22 @@ function parseHtml(source, document, body) {
   requireValue(table, 'missing_table');
   const headers = [...table.querySelectorAll('thead th')].map(text);
   const rows = [...table.querySelectorAll('tbody tr')];
-  return rows.map((row) => {
+  return rows.flatMap((row) => {
     const cells = [...row.querySelectorAll('td')];
+    if (source.id === 'seoultech_main' && headers.join('|') === '번호|제목|첨부|작성자|날짜|조회수' &&
+        cells.length === 5 && cells[0].getAttribute('colspan') === '2') {
+      // Promoted article: the first div holds the title, the next is a summary.
+      const [heading, summary, anchor] = cells[0].children;
+      const href = anchor?.getAttribute('href');
+      requireValue(cells[0].children.length === 3 && heading?.localName === 'div' &&
+        summary?.localName === 'div' && anchor?.matches('a.mt10') &&
+        /^\?do=commonview&bnum=4691&bidx=[1-9]\d{0,19}$/.test(href), 'bad_detail_url');
+      return notice(source, [source.channels[0].id], text(heading), href, text(cells[3]));
+    }
     requireValue(headers.length === cells.length, 'table_changed');
     const field = (...names) => cells[headers.findIndex((h) => names.includes(h))];
+    if (source.id === 'jangan_main' && field('제목')?.querySelector('span.clsdr') &&
+        !field('제목').querySelector('a')) return []; // Explicitly closed, no public article.
     const anchor = tableArticleAnchor(source, field('제목'));
     const ids = route(source, row, field);
     const date =
