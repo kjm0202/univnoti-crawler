@@ -42,7 +42,7 @@ async function run(fetcher) {
     }),
   });
   try {
-    const stats = await runPipeline({ sources, db, messaging: getMessaging(app), fetcher, collectUntil, deliverUntil });
+    const stats = await runPipeline({ sources, db, messaging: getMessaging(app), fetcher, collectUntil });
     console.log(JSON.stringify(stats));
     if (stats.failed) process.exitCode = 1;
   } finally {
@@ -75,21 +75,13 @@ async function main([mode, id]) {
   }
 }
 
-// Reserve time for subscription synchronization, delivery and releasing the lease.
+// Only school requests are time-boxed. Keep Node alive until delivery,
+// receipt persistence, lease release and SDK shutdown have all settled.
 const collectUntil = Date.now() + 10 * 60_000;
-// Leave time for in-flight acknowledgements, SDK shutdown and lease release.
-const deliverUntil = collectUntil + 3 * 60_000;
-// End before the next scheduled run and before the database lease expires.
-const deadline = setTimeout(() => {
-  console.error('Crawler deadline reached');
-  process.exit(1);
-}, 15 * 60_000);
 try {
   await main(process.argv.slice(2));
 } catch (error) {
   // Never log whole exception objects, responses, device identifiers, or credentials.
   console.error(error instanceof SourceError ? error.message : 'Crawler operation failed');
   process.exitCode = 1;
-} finally {
-  clearTimeout(deadline);
 }

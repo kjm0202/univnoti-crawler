@@ -62,6 +62,7 @@ function environment() {
     },
     async rpc(name, args) {
       if (name === 'acquire_crawler_lease') return { data: true };
+      if (name === 'heartbeat_crawler_lease') return { data: {retry_ms: null} };
       if (name === 'release_crawler_lease') return { data: null };
       if (name === 'pending_notifications') return { data: [...pending.values()].map(record => ({
         notice_id: record.id, title: record.item.title, school_name: record.university,

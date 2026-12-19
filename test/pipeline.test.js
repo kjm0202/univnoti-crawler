@@ -49,7 +49,9 @@ function mocks(sources = [gachon], pending = []) {
     async rpc(name, args) {
       events.push([name, args]);
       if (name === 'acquire_crawler_lease') return { data: true };
-      if (name === 'pending_notifications') return { data: pending };
+      if (name === 'heartbeat_crawler_lease') return { data: {retry_ms: null} };
+      if (name === 'pending_notifications') return { data: [...pending] };
+      if (name === 'finish_notification') pending = pending.filter(row => row.notice_id !== args.p_notice_id);
       if (name === 'ingest_source') return { data: 0 }; // first baseline
       return { data: null };
     },
@@ -101,6 +103,7 @@ test('baseline is one metadata-only snapshot per list before sync and outbox dra
       'ingest_source',
       'sync-topics',
       'pending_notifications',
+      'heartbeat_crawler_lease',
       'release_crawler_lease',
     ]
   );
@@ -143,7 +146,12 @@ test('offline proxy stops all campus requests but pending notifications still di
   assert.deepEqual(env.requests, []);
   assert.equal(env.messages[0].topic, 'univ_gachon_dorm_global');
   assert.deepEqual(env.messages[0].data, { notice_id: '8' });
-  assert.deepEqual(env.events.at(-2), ['finish_notification', { p_notice_id: 8, p_error: null }]);
+  assert.deepEqual(env.events.slice(-4), [
+    ['finish_notification', { p_notice_id: 8, p_error: null }],
+    ['pending_notifications', { p_limit: 200 }],
+    ['heartbeat_crawler_lease', { p_owner: env.events[0][1].p_owner, p_check_queue: true }],
+    ['release_crawler_lease', { p_owner: env.events[0][1].p_owner }],
+  ]);
 });
 
 test('a blocked host is not retried or visited again, other schools continue', async () => {
@@ -192,7 +200,10 @@ test('a slow collection never consumes the time reserved for delivery', async ()
   const result = await runPipeline({ ...env, collectUntil: 0 });
   assert.deepEqual(result, { checked: 0, queued: 0, sent: 1, failed: 1 });
   assert.deepEqual(env.requests, []);
-  assert.deepEqual(env.logs, [{ reason: 'collection_budget_exhausted' }]);
+  assert.deepEqual(env.logs, [
+    { reason: 'collection_budget_exhausted' },
+    { delivery: 'page_recorded', sent: 1, failed: 0 },
+  ]);
   assert.equal(env.events.at(-1)[0], 'release_crawler_lease');
 });
 
@@ -386,7 +397,7 @@ test('ack retry never repeats a successful send, individual FCM failures retry t
   assert.equal(env.messages.length, 2);
   assert.deepEqual(
     env.events
-      .slice(1)
+      .filter(([op]) => op === 'finish_notification')
       .map(([, x]) => x)
       .sort((a, b) => a.p_notice_id - b.p_notice_id),
     [
@@ -428,7 +439,7 @@ test('bad targets and a failed FCM batch are recorded separately', async () => {
   assert.deepEqual(await deliver(env), { failed: 2, sent: 0 });
   assert.deepEqual(
     env.events
-      .slice(1)
+      .filter(([op]) => op === 'finish_notification')
       .map(([, x]) => x.p_error)
       .sort(),
     ['bad_message', 'fcm_error']

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { heartbeat } from './delivery-lease.js';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { paginationKey, schoolURL, SourceError } from './parser.js';
@@ -267,39 +268,63 @@ async function acknowledge(db, id, error, wait) {
 // Re-read the head after receipts commit. OFFSET would skip rows because
 // successful sends and failures in backoff disappear from the next query.
 const pageSize = 200;
-const maxPages = 10;
 
-export async function deliver({ db, messaging, wait = delay, deliverUntil = Infinity, now = Date.now }) {
-  const attempted = new Set();
-  let failed = 0,
-    sent = 0;
-  for (let page = 0; page < maxPages; page++) {
-    if (now() >= deliverUntil) return { sent, failed, deferred: true };
+export async function deliver({ db, messaging, wait = delay, lease, log = () => {} }) {
+  const attempted = new Map();
+  const failed = new Set();
+  let sent = 0;
+  for (;;) {
+    await lease?.check();
     const pending = await rpc(db, 'pending_notifications', { p_limit: pageSize });
-    const fresh = pending.filter(({ notice_id }) => {
+    if (!pending.length) {
+      // Include failures still in SQL backoff. A membership change or an
+      // invalid target must not hold up delivery to other valid channels.
+      const retry = lease ? await lease.check(true) : null;
+      if (retry === null) return { sent, failed: failed.size };
+      log({ delivery: 'retry_wait', wait_ms: retry, sent, failed: failed.size });
+      for (let remaining = retry; remaining > 0;) {
+        const step = Math.min(remaining, 60_000);
+        await wait(step);
+        remaining -= step;
+        await lease.check();
+      }
+      continue;
+    }
+    const fresh = pending.filter(({ notice_id, attempt = 0 }) => {
       const id = String(notice_id);
-      if (attempted.has(id)) return false;
-      attempted.add(id);
+      const previous = attempted.get(id);
+      if (previous !== undefined && (!failed.has(id) || attempt <= previous)) return false;
+      attempted.set(id, attempt);
       return true;
     });
+    // A successful receipt must vanish from the queue. Refuse an endless
+    // loop or a second send if the database returns the identical snapshot.
+    if (!fresh.length) throw new SourceError('delivery_stalled');
     for (let start = 0; start < fresh.length; start += 25) {
-      // Always finish receipts for a batch already handed to FCM.
-      if (now() >= deliverUntil) return { sent, failed, deferred: true };
+      await lease?.check();
       const batch = fresh.slice(start, start + 25);
-      const outcome = await sendBatch(db, messaging, wait, batch);
-      sent += outcome.sent;
-      failed += outcome.failed;
+      const outcomes = await sendBatch(db, messaging, wait, batch);
+      for (const [id, error] of outcomes) {
+        if (error) failed.add(String(id));
+        else {
+          failed.delete(String(id));
+          sent++;
+        }
+      }
     }
-    if (pending.length < pageSize) return { sent, failed };
-    if (!fresh.length) break;
+    log({ delivery: 'page_recorded', sent, failed: failed.size });
+    // Even a short last page must be followed by an empty read.
   }
-  // Capacity reached or SQL returned only previously attempted rows.
-  return { sent, failed, deferred: true };
+}
+
+function failureCode(error) {
+  // Invalid credentials, topics or payloads need operator action. Backoff
+  // is for provider throttling, transport failures and transient errors.
+  return /^(?:messaging\/(?:invalid-argument|invalid-payload|invalid-recipient|authentication-error|mismatched-credential|invalid-apns-credentials|third-party-auth-error)|app\/invalid-credential)$/.test(error?.code)
+    ? 'fcm_rejected' : 'fcm_error';
 }
 
 async function sendBatch(db, messaging, wait, batch) {
-  let failed = 0,
-    sent = 0;
   const valid = [],
     outcomes = new Map();
   for (const item of batch) {
@@ -313,12 +338,12 @@ async function sendBatch(db, messaging, wait, batch) {
     let responses;
     try {
       ({ responses } = await messaging.sendEach(valid.map((v) => v.message)));
-    } catch {
-      responses = [];
+    } catch (error) {
+      responses = valid.map(() => ({ error }));
     }
     for (const [i, { item }] of valid.entries()) {
       const response = responses[i];
-      outcomes.set(item.notice_id, response?.success ? null : 'fcm_error');
+      outcomes.set(item.notice_id, response?.success ? null : failureCode(response?.error));
     }
   }
   // Keep database connections bounded and finish all acknowledgements before releasing the lease.
@@ -328,8 +353,6 @@ async function sendBatch(db, messaging, wait, batch) {
       batch.slice(i, i + 5).map(async ({ notice_id }) => {
         const error = outcomes.get(notice_id);
         await acknowledge(db, notice_id, error, wait);
-        if (error) failed++;
-        else sent++;
       })
     );
     if (results.some((v) => v.status === 'rejected')) ackFailed = true;
@@ -337,14 +360,15 @@ async function sendBatch(db, messaging, wait, batch) {
   // FCM has already accepted this batch. One unavailable receipt must not skip
   // the remaining successful receipts and cause avoidable resend on recovery.
   // Do not send a new batch while any receipt remains uncertain.
-  if (ackFailed) throw new Error('ack_failed');
-  return { sent, failed };
+  if (ackFailed) throw new SourceError('ack_failed');
+  return outcomes;
 }
 
 export async function runPipeline(args) {
   const { db, fetcher, log = console.log } = args;
   const p_owner = randomUUID();
   if (!(await rpc(db, 'acquire_crawler_lease', { p_owner }))) return { skipped: true, failed: 0 };
+  const lease = heartbeat(db, p_owner, args);
   try {
     let collection = { failed: 1, queued: 0, checked: 0 };
     if (fetcher) {
@@ -358,17 +382,18 @@ export async function runPipeline(args) {
     }
     // Subscription changes are handled on demand by the app's Edge Function.
     // Drain outstanding retries before sending, including when the school network is down.
+    await lease.check();
     const { data, error } = await db.functions.invoke('sync-topics', { body: {} });
     if (error || !data?.ok) throw new Error('topic_sync_failed');
-    const delivery = await deliver(args);
+    const delivery = await deliver({ ...args, lease, log });
     return {
       checked: collection.checked,
       queued: collection.queued,
       sent: delivery.sent,
-      ...(delivery.deferred ? { deferred: true } : {}),
       failed: collection.failed + (data.failed ?? 0) + delivery.failed,
     };
   } finally {
+    await lease.stop();
     await rpc(db, 'release_crawler_lease', { p_owner });
   }
 }

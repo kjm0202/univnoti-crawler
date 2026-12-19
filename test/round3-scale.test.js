@@ -72,6 +72,7 @@ function environment() {
     };},
     async rpc(name,args){
       if(name==='acquire_crawler_lease'){assert.equal(runtime.leased,null);runtime.leased=args.p_owner;runtime.leases++;return{data:true};}
+      if(name==='heartbeat_crawler_lease'){assert.equal(runtime.leased,args.p_owner);return{data:{retry_ms:null}};}
       if(name==='release_crawler_lease'){assert.equal(runtime.leased,args.p_owner);runtime.leased=null;runtime.releases++;return{data:null};}
       if(name==='pending_notifications')return{data:[...pending.values()].slice(0,args.p_limit).map(record=>({
         notice_id:record.id,title:record.item.title,school_name:record.university,

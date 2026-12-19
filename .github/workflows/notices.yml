@@ -16,8 +16,8 @@ jobs:
   collect:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Allow four minutes for setup and cleanup around the 15-minute crawler.
-    timeout-minutes: 19
+    # Let delivery finish, up to the GitHub-hosted job limit. A later dispatch waits.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
