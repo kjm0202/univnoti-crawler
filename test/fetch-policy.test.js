@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { protectSchoolRequests as protectRequests, readSource } from '../src/fetch.js';
+import { protectSchoolRequests as protectRequests, readSource, waitAtLeast } from '../src/fetch.js';
 
 const protectSchoolRequests = (fetcher, wait) => protectRequests(fetcher, wait, Infinity, { respectRobots: true });
 
@@ -248,6 +248,17 @@ test('HTTPS normalization of an HTTP policy Location still requires an explicit 
     await assert.rejects(safe(origin + '/public/list', {}), /robots_unavailable/);
     assert.deepEqual(calls, [origin + '/robots.txt', origin + '/resources/robots.txt']);
   }
+});
+
+test('an early wakeup waits for the remaining interval before dispatch', async () => {
+  const waits = [];
+  let clock = 0;
+  await waitAtLeast(1000, async ms => {
+    waits.push(ms);
+    clock += waits.length === 1 ? ms - 1 : ms;
+  }, () => clock);
+  assert.deepEqual(waits, [1000, 1]);
+  assert.equal(clock, 1000);
 });
 
 test('default protection skips robots entirely and spaces concurrent same-origin requests by at least one second', async () => {

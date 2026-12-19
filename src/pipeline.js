@@ -3,7 +3,7 @@ import { heartbeat } from './delivery-lease.js';
 import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { paginationKey, schoolURL, SourceError } from './parser.js';
-import { protectSchoolRequests, readSource } from './fetch.js';
+import { protectSchoolRequests, readSource, waitAtLeast } from './fetch.js';
 import { cheongjuLists } from './cheongju.js';
 import { validateSourceRequest } from './source-request.js';
 import { isDirectoryJsonPagination } from './directory-layouts.js';
@@ -99,7 +99,7 @@ export async function collect({
   sources,
   db,
   fetcher,
-  wait = delay,
+  wait = waitAtLeast,
   log = console.log,
   collectUntil = Infinity,
   respectRobots = false,

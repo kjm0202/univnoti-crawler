@@ -84,7 +84,15 @@ function validator(value) {
   return value && /^[\x20-\x7e]{1,256}$/.test(value) ? value : null;
 }
 
-export function protectSchoolRequests(fetcher, wait = delay, until = Infinity, { respectRobots = false } = {}) {
+// A timer may wake just before its requested wall-clock deadline.
+export async function waitAtLeast(ms, sleep = delay, now = Date.now) {
+  const deadline = now() + ms;
+  for (let remaining = ms; remaining > 0; remaining = deadline - now()) {
+    await sleep(remaining);
+  }
+}
+
+export function protectSchoolRequests(fetcher, wait = waitAtLeast, until = Infinity, { respectRobots = false } = {}) {
   const hosts = new Map();
 
   function request(url, host, options) {
@@ -100,13 +108,19 @@ export function protectSchoolRequests(fetcher, wait = delay, until = Infinity, {
     if (gap > 0) await wait(gap);
     const remaining = until - Date.now();
     if (remaining <= 0) throw new SourceError('collection_budget_exhausted');
-    host.lastRequest = Date.now();
     try {
-      return await fetcher(url, {
-        ...options,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(Math.min(timeoutFor(url), remaining)),
-      });
+      let response;
+      try {
+        response = fetcher(url, {
+          ...options,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(Math.min(timeoutFor(url), remaining)),
+        });
+      } finally {
+        // Start the interval after dispatch, including synchronous failures.
+        host.lastRequest = Date.now();
+      }
+      return await response;
     } catch (error) {
       if (Date.now() >= until) throw new SourceError('collection_budget_exhausted');
       throw error;
