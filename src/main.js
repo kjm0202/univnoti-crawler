@@ -25,6 +25,7 @@ function openProxy() {
 
 function firebaseApp() {
   const projectId = required('FIREBASE_PROJECT_ID');
+  assertMobileProject(projectId);
   return initializeApp({
     projectId,
     credential: cert({
@@ -77,7 +78,6 @@ async function main([mode, id]) {
     if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || process.env.GITHUB_REF !== 'refs/heads/main') {
       throw new SourceError('manual_fcm_check_only');
     }
-    assertMobileProject(required('FIREBASE_PROJECT_ID'));
     const app = firebaseApp();
     try {
       console.log(await checkPush(getMessaging(app), required('FCM_CHECK'), required('GITHUB_RUN_NUMBER')));

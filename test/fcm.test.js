@@ -6,11 +6,12 @@ import { assertMobileProject, checkPush } from '../src/fcm.js';
 
 const nonce = 'f52c39cb4ba644f9bbec6a217ba94651';
 
-test('the manual check requires the registered project and an explicit dispatch', () => {
-  assert.doesNotThrow(() => assertMobileProject('univnoti'));
+test('the production sender and the manual check require the registered project', () => {
+  assert.doesNotThrow(() => assertMobileProject('univ-noti'));
   const main = fileURLToPath(new URL('../src/main.js', import.meta.url));
   const run = (mode, env) => execFileSync(process.execPath, [main, mode], { env, stdio: 'pipe' });
-  const wrong = { FIREBASE_PROJECT_ID: 'univ-noti' };
+  const wrong = { FIREBASE_PROJECT_ID: 'univnoti', SUPABASE_URL: 'https://example.test', SUPABASE_SERVICE_ROLE_KEY: 'unused' };
+  assert.throws(() => run('--run', wrong), /fcm_project_mismatch/);
   assert.throws(() => run('--check-fcm', wrong), /manual_fcm_check_only/);
   assert.throws(() => run('--check-fcm', {
     ...wrong, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main'

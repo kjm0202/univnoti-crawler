@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { SourceError } from './parser.js';
 import { buildMessage } from './pipeline.js';
 
-// Both released mobile apps use this project. A successful send to another
+// Both mobile apps use this project. A successful send to another
 // project's identically named topic would silently discard the real notice.
 export function assertMobileProject(projectId) {
-  if (projectId !== 'univnoti') throw new SourceError('fcm_project_mismatch');
+  if (projectId !== 'univ-noti') throw new SourceError('fcm_project_mismatch');
 }
 
 // Manual verification never takes a device ID, a real board, or arbitrary
