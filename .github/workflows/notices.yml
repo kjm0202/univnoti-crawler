@@ -1,10 +1,7 @@
 name: University notices
 
-# One production schedule. Keep manual dispatch for verification and recovery.
+# cron-job.org and operators both dispatch this workflow on main.
 on:
-  schedule:
-    - cron: '17-57/20 * * * *'
-      timezone: 'Asia/Seoul'
   workflow_dispatch:
     inputs:
       fcm_check:
@@ -48,11 +45,10 @@ jobs:
         run: npm start -- --check-fcm
 
   collect:
-    # Disabling production stops scheduled work. Manual offline checks still run.
+    # An empty fcm_check runs the collector. Production steps still require CRAWLER_ENABLED.
     if: >-
-      github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.fcm_check == '') ||
-       (github.event_name == 'schedule' && vars.CRAWLER_ENABLED == 'true'))
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.fcm_check == ''
     runs-on: ubuntu-latest
     # Let delivery finish, up to the GitHub-hosted job limit. A later dispatch waits.
     timeout-minutes: 360
