@@ -12,19 +12,31 @@ function requireValue(value, code) { if (!value) throw new SourceError(code); re
 // Neither the cache nor a partially completed snapshot survives a failed run.
 export function metadataContext(source) { return { remaining: source && needsRound5Univ2a2Dates(source) ? 20 : 8, resolved: new Map() }; }
 
+function restoreSillaTitle(item, prefix, title, date) {
+  requireValue(title.length <= 1000 && !title.includes('\uFFFD') &&
+    Buffer.from(title).subarray(0, prefix.length).equals(prefix) &&
+    date === item.published_at, 'metadata_mismatch');
+  item.title = title;
+}
+
 // Some reviewed lists display only HH:mm for recent rows. Resolve those dates
 // from the public original, never from the crawler's clock or an inferred year.
 // The source layouts are explicitly reviewed; existing sources keep their path.
 export async function completeMetadata(source, page, fetcher, { decodeBody, userAgent, context = metadataContext(source) }) {
   const kboard = needsKBoardDates(source), graduate = needsGraduateDates(source);
   const suwon = needsRound5Univ2a2Dates(source);
-  if (page.unchanged || (!kboard && !graduate && !suwon)) return page;
-  const missing = page.items.filter(item => !item.published_at);
+  const clipped = source.id === 'silla_main' && page.clippedTitle;
+  if (page.unchanged || (!kboard && !graduate && !suwon && !clipped)) return page;
+  const missing = clipped ? [clipped.item] : page.items.filter(item => !item.published_at);
   const fresh = missing.filter(item => !context.resolved.has(item.canonical_key));
   requireValue(fresh.length <= context.remaining, 'metadata_limit');
   for (const item of missing) {
     const resolved = context.resolved.get(item.canonical_key);
     if (resolved) {
+      if (clipped) {
+        restoreSillaTitle(item, clipped.prefix, resolved.title, resolved.date);
+        continue;
+      }
       requireValue(resolved.title === item.title, 'metadata_mismatch');
       if (suwon) {
         requireValue(resolved.date.slice(5) === item.list_month_day, 'metadata_date_mismatch');
@@ -35,6 +47,10 @@ export async function completeMetadata(source, page, fetcher, { decodeBody, user
     }
     context.remaining--;
     const url = schoolURL(source, item.original_url);
+    if (clipped) {
+      requireValue(/^https:\/\/www\.silla\.ac\.kr\/ko\/index\.php\?pCode=gnotice&mode=view&idx=[1-9]\d*$/.test(url.href),
+        'bad_detail_url');
+    }
     let response;
     try {
       response = await fetcher(url.href, { method: 'GET', redirect: 'manual',
@@ -68,6 +84,19 @@ export async function completeMetadata(source, page, fetcher, { decodeBody, user
       page.bytes += bytes;
       continue;
     }
+    if (clipped) {
+      requireValue(!document.querySelector('meta[http-equiv="refresh" i], input[type="password" i]'), 'blocked');
+      const heads = document.querySelectorAll('.board-view-wrap > .board-view-head > .board-view-title');
+      requireValue(heads.length === 1, 'metadata_mismatch');
+      const titles = heads[0].querySelectorAll('h4');
+      const dates = heads[0].querySelectorAll('p.board-vtopinfo > span.ptxt.pdate');
+      requireValue(titles.length === 1 && !titles[0].children.length && dates.length === 1 &&
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text(dates[0])), 'metadata_mismatch');
+      restoreSillaTitle(item, clipped.prefix, text(titles[0]), publicationDate(text(dates[0])));
+      context.resolved.set(item.canonical_key, { title: item.title, date: item.published_at });
+      page.bytes += bytes;
+      continue;
+    }
     let title, value;
     if (graduate) {
       const metadata = graduateOriginalMetadata(source, document, { text, requireValue });
@@ -85,5 +114,6 @@ export async function completeMetadata(source, page, fetcher, { decodeBody, user
     context.resolved.set(item.canonical_key, { title: item.title, date: item.published_at });
     page.bytes += bytes;
   }
+  if (clipped) delete page.clippedTitle;
   return page;
 }

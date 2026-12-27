@@ -253,6 +253,42 @@ export function protectSchoolRequests(fetcher, wait = waitAtLeast, until = Infin
   };
 }
 
+// Silla's 120-byte list preview can end in one orphaned UTF-8 lead byte
+// followed by two dots. Keep the exact bytes for comparison to the original.
+// No partial title or replacement character may reach ingestion.
+function parseListBytes(source, url, response, data) {
+  const marker = '[SILLA-CLIPPED]';
+  let body, clipped;
+  try {
+    body = decodeBytes(response, data).body;
+  } catch (error) {
+    if (source.id !== 'silla_main' || source.adapter !== 'html' ||
+        source.url !== 'https://www.silla.ac.kr/ko/index.php?mode=list&pCode=gnotice' ||
+        !/^text\/html;\s*charset=utf-8$/i.test(response.headers.get('content-type') ?? '') ||
+        !(error instanceof SourceError) || error.message !== 'bad_encoding') throw error;
+    const end = Buffer.from('\xec..</span>', 'latin1');
+    const pos = data.indexOf(end);
+    const start = pos + 1 - (120 - '..'.length);
+    const tag = Buffer.from('<span>');
+    if (start < tag.length || pos !== data.lastIndexOf(end) || data.includes(marker) ||
+        !data.subarray(start - tag.length, start).equals(tag)) throw error;
+    clipped = data.subarray(start, pos + 1);
+    // The unique marker must be in the parsed title, never elsewhere on the page.
+    // Re-run the fatal decoder on all remaining bytes, including other rows.
+    body = decodeBytes(response, Buffer.concat([
+      data.subarray(0, pos), Buffer.from(marker), data.subarray(pos + 1),
+    ])).body;
+  }
+  const page = parsePage(source, body, url);
+  if (clipped) {
+    const matches = page.items.filter(item => item.title.includes(marker));
+    if (matches.length !== 1 || !matches[0].published_at ||
+        matches[0].title !== clipped.subarray(0, -1).toString() + marker + '..') throw new SourceError('bad_encoding');
+    page.clippedTitle = { item: matches[0], prefix: clipped };
+  }
+  return page;
+}
+
 async function once(source, url, state, fetcher) {
   const options = sourceRequestOptions(source);
   const headers = { 'User-Agent': userAgent, ...options.headers };
@@ -302,10 +338,10 @@ async function once(source, url, state, fetcher) {
   // expanded decompression budget local to this verified POST route.
   const byteLimit = source.id === 'gch_career' && source.url === 'https://career.gch.ac.kr/board/selectboardList.json'
     ? 4_000_000 : maxBytes;
-  const { body, bytes } = await decodeBody(response, source.max_bytes ?? byteLimit);
+  const data = await readBytes(response, source.max_bytes ?? byteLimit);
   return {
-    ...parsePage(source, body, url),
-    bytes,
+    ...parseListBytes(source, url, response, data),
+    bytes: data.length,
     etag: source.request ? null : validator(response.headers.get('etag')),
     last_modified: source.request ? null : validator(response.headers.get('last-modified')),
   };
