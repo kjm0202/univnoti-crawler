@@ -101,7 +101,7 @@ POST 원본은 DB 승인 정보의 `request_config`와 `board_url`까지 대조�
 
 ## 수집기 실행과 배포
 
-[cron-job.org](https://console.cron-job.org/jobs)의 기존 작업에서 [GitHub API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)로 [수집 워크플로](.github/workflows/notices.yml)를 호출한다. GitHub 자체 예약은 사용하지 않는다. 운영 조건과 사용량은 [GitHub Actions 이용 조건](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)과 [Tailscale 요금제](https://tailscale.com/pricing)를 기준으로 점검한다.
+[cron-job.org](https://console.cron-job.org/jobs)에서 UnivNoti 전용 작업의 시간대를 `Asia/Seoul`, 주기를 `17,37,57 * * * *`로 설정한다. 매시 17·37·57분에 [GitHub API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)로 [수집 워크플로](.github/workflows/notices.yml)를 호출한다. GitHub 자체 예약은 사용하지 않는다. 운영 조건과 사용량은 [GitHub Actions 이용 조건](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)과 [Tailscale 요금제](https://tailscale.com/pricing)를 기준으로 점검한다.
 
 | 설정 | 용도 |
 |---|---|
@@ -113,7 +113,7 @@ POST 원본은 DB 승인 정보의 `request_config`와 `board_url`까지 대조�
 
 1. 오프라인 점검만 하려면 `CRAWLER_ENABLED`를 끈 상태에서 수동 실행한다. Tailscale 출구 노드 사용 권한은 전용 태그에 부여한다. 비밀 키는 모바일 앱과 설정 파일에 넣지 않는다.
 2. 서버와 소스 준비가 끝난 뒤 `CRAWLER_ENABLED`를 켜고 처음 실행한다. 학교 요청만 로컬 프록시를 거치며 Supabase와 FCM은 러너에서 직접 연결한다. 출구 노드 확인이 실패하면 학교 요청을 건너뛰고 기존 대기열만 처리한 후 실패로 종료한다.
-3. cron-job.org에서 `POST https://api.github.com/repos/kjm0202/univnoti-crawler/actions/workflows/notices.yml/dispatches`에 JSON 본문 `{"ref":"main"}`을 보낸다. 인증 정보는 요청 헤더에만 넣는다. 테스트 실행 버튼도 운영 수집과 FCM 발송을 시작할 수 있다.
+3. cron-job.org에서 `POST https://api.github.com/repos/kjm0202/univnoti-crawler/actions/workflows/notices.yml/dispatches`에 JSON 본문 `{"ref":"main"}`을 보낸다. 이 저장소 한 개에 Actions 읽기·쓰기만 추가한 [전용 토큰](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)을 사용한다. 인증 정보는 요청 헤더에만 넣는다. `X-GitHub-Api-Version`은 `2026-03-10`으로 설정한다. 테스트 실행 버튼도 운영 수집과 FCM 발송을 시작할 수 있다.
 4. cron-job.org의 성공 응답은 GitHub의 실행 요청 접수를 뜻한다. 외부 호출과 수동 실행은 모두 [Actions 실행 목록](https://github.com/kjm0202/univnoti-crawler/actions/workflows/notices.yml)에 `workflow_dispatch`로 기록된다. 요청 시각과 실행 번호를 대조하고 작업 요약에서 학교 수집과 발송 결과를 나눠 확인한다. 후속 실행은 진행 중인 발송을 취소하지 않는다. DB에서는 `public.crawl_sources`의 `last_checked_at`, `last_success_at`, `last_error`, `retry_at`과 서버 전용 `private.notification_outbox`를 점검한다.
 
 ## 장애 및 중복 처리
