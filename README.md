@@ -101,7 +101,7 @@ POST 원본은 DB 승인 정보의 `request_config`와 `board_url`까지 대조�
 
 ## 20분 주기 배포
 
-[워크플로](.github/workflows/notices.yml)는 `main` 브랜치의 외부 실행 요청만 받는다. 운영에 필요한 DB와 서버 함수, 앱은 별도로 관리한다. 예약 등록 전 [GitHub Actions 이용 조건](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)과 [Tailscale 요금제](https://tailscale.com/pricing)를 확인한다.
+GitHub Actions가 기본 브랜치 `main`의 [수집 워크플로](.github/workflows/notices.yml)를 매시 17·37·57분에 실행한다. 중복 호출을 막기 위해 외부 예약은 함께 사용하지 않는다. 운영 조건과 사용량은 [GitHub Actions 이용 조건](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)과 [Tailscale 요금제](https://tailscale.com/pricing)를 기준으로 점검한다.
 
 | 설정 | 용도 |
 |---|---|
@@ -109,12 +109,12 @@ POST 원본은 DB 승인 정보의 `request_config`와 `board_url`까지 대조�
 | GitHub Secret `TS_EXIT_NODE` | 허용된 출구 노드의 Tailscale IP 주소 |
 | GitHub Secrets `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | UnivNoti 전용 프로젝트 URL과 서버 전용 키, `sync-topics` 함수 인증 |
 | GitHub Secrets `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | UnivNoti 앱과 동일한 Firebase 프로젝트의 FCM 발송 자격 증명 |
-| GitHub Actions 변수 `CRAWLER_ENABLED` | 값이 `true`일 때만 DB·FCM·학교에 연결한다. 값이 없으면 오프라인 검사만 한다. |
+| GitHub Actions 변수 `CRAWLER_ENABLED` | `true`일 때만 운영 DB·FCM·학교에 연결한다. 끄면 이후 예약 작업은 건너뛰고 수동 실행 시 오프라인 검사만 한다. |
 
-1. 워크플로를 수동 실행해 오프라인 검사가 성공하는지 확인한다. Tailscale 출구 노드 사용 권한은 전용 태그에 부여한다. 비밀 키는 모바일 앱과 설정 파일에 넣지 않는다.
+1. 오프라인 점검만 하려면 `CRAWLER_ENABLED`를 끈 상태에서 수동 실행한다. Tailscale 출구 노드 사용 권한은 전용 태그에 부여한다. 비밀 키는 모바일 앱과 설정 파일에 넣지 않는다.
 2. 서버와 소스 준비가 끝난 뒤 `CRAWLER_ENABLED`를 켜고 처음 실행한다. 학교 요청만 로컬 프록시를 거치며 Supabase와 FCM은 러너에서 직접 연결한다. 출구 노드 확인이 실패하면 학교 요청을 건너뛰고 기존 대기열만 처리한 후 실패로 종료한다.
-3. [cron-job.org](https://cron-job.org/en/faq/)에서 20분 간격으로 [GitHub 실행 API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)에 POST를 설정한다. 주소는 `https://api.github.com/repos/kjm0202/univnoti-crawler/actions/workflows/notices.yml/dispatches`이다. JSON 본문은 `{"ref":"main"}`이다. `Authorization`은 해당 저장소의 Actions 쓰기만 가능한 전용 토큰을 사용한 `Bearer` 형식으로 지정한다. `Content-Type`은 `application/json`이다. 중복 예약은 만들지 않는다.
-4. 예약 서비스의 응답은 실행 요청 접수 결과다. 실제 작업 상태는 Actions 실행 결과, `public.crawl_sources`의 `last_checked_at`, `last_success_at`, `last_error`, `retry_at`과 서버 전용 `private.notification_outbox`에서 확인한다. 외부 예약과 스토어 등록, 원격 배포는 이 저장소의 명령만으로 수행되지 않는다.
+3. [Actions 실행 목록](https://github.com/kjm0202/univnoti-crawler/actions/workflows/notices.yml)에서 이벤트 `schedule`을 확인한다. 장애 복구나 즉시 갱신에만 `workflow_dispatch`를 사용한다. 운영 변수가 켜진 상태의 수동 실행도 실제 수집과 발송을 수행한다. 동일한 동시 실행 그룹의 기존 작업은 취소하지 않는다.
+4. 작업 요약에서 수집과 발송 결과를 나눠 확인한다. DB에서는 `public.crawl_sources`의 `last_checked_at`, `last_success_at`, `last_error`, `retry_at`과 서버 전용 `private.notification_outbox`를 점검한다. [예약 실행](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)은 혼잡할 때 지연되거나 누락될 수 있다. 공개 저장소에 60일간 활동이 없으면 예약이 자동 비활성화될 수 있으므로 이 경우 해당 워크플로를 다시 활성화한다.
 
 ## 장애 및 중복 처리
 
