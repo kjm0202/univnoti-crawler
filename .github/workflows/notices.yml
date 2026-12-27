@@ -6,21 +6,52 @@ on:
     - cron: '17-57/20 * * * *'
       timezone: 'Asia/Seoul'
   workflow_dispatch:
+    inputs:
+      fcm_check:
+        description: 'Leave empty to collect. Use verify for a dry run or a one-time QA nonce:noticeId. Never enter a device ID.'
+        required: false
+        type: string
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: univnoti-notices
+  group: ${{ inputs.fcm_check && 'univnoti-fcm-check' || 'univnoti-notices' }}
   cancel-in-progress: false
 
 jobs:
+  fcm-check:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      vars.CRAWLER_ENABLED == 'true' && inputs.fcm_check != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.x'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts --no-fund --no-audit && node --test test/fcm.test.js
+      - name: Verify FCM without collecting or touching the production queue
+        env:
+          FCM_CHECK: ${{ inputs.fcm_check }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+        run: npm start -- --check-fcm
+
   collect:
     # Disabling production stops scheduled work. Manual offline checks still run.
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && inputs.fcm_check == '') ||
        (github.event_name == 'schedule' && vars.CRAWLER_ENABLED == 'true'))
     runs-on: ubuntu-latest
     # Let delivery finish, up to the GitHub-hosted job limit. A later dispatch waits.

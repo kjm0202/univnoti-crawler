@@ -6,6 +6,7 @@ import sources from '../sources.json' with { type: 'json' };
 import { readInventory, validateCatalog } from './catalog.js';
 import { protectSchoolRequests, readSource } from './fetch.js';
 import { runPipeline } from './pipeline.js';
+import { assertMobileProject, checkPush } from './fcm.js';
 import { writeRunSummary } from './run-summary.js';
 import { SourceError } from './parser.js';
 import { installTrustedIntermediates } from './tls-intermediates.js';
@@ -22,6 +23,18 @@ function openProxy() {
   return new ProxyAgent({ uri: url, requestTls: { rejectUnauthorized: true } });
 }
 
+function firebaseApp() {
+  const projectId = required('FIREBASE_PROJECT_ID');
+  return initializeApp({
+    projectId,
+    credential: cert({
+      projectId,
+      clientEmail: required('FIREBASE_CLIENT_EMAIL'),
+      privateKey: required('FIREBASE_PRIVATE_KEY').replace(/\\n/g, '\n'),
+    }),
+  });
+}
+
 async function run(fetcher) {
   const endpoint = required('SUPABASE_URL');
   if (!endpoint.startsWith('https://') && !/^http:\/\/127\.0\.0\.1:\d+$/.test(endpoint)) {
@@ -35,13 +48,7 @@ async function run(fetcher) {
       fetch: (url, opts) => fetch(url, { ...opts, signal: AbortSignal.timeout(30_000) }),
     },
   });
-  const app = initializeApp({
-    credential: cert({
-      projectId: required('FIREBASE_PROJECT_ID'),
-      clientEmail: required('FIREBASE_CLIENT_EMAIL'),
-      privateKey: required('FIREBASE_PRIVATE_KEY').replace(/\\n/g, '\n'),
-    }),
-  });
+  const app = firebaseApp();
   try {
     let summary;
     const stats = await runPipeline({
@@ -66,6 +73,19 @@ async function main([mode, id]) {
     console.log('Offline configuration check', { configured, sources: count, channels });
     return;
   }
+  if (mode === '--check-fcm') {
+    if (process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || process.env.GITHUB_REF !== 'refs/heads/main') {
+      throw new SourceError('manual_fcm_check_only');
+    }
+    assertMobileProject(required('FIREBASE_PROJECT_ID'));
+    const app = firebaseApp();
+    try {
+      console.log(await checkPush(getMessaging(app), required('FCM_CHECK'), required('GITHUB_RUN_NUMBER')));
+    } finally {
+      await deleteApp(app);
+    }
+    return;
+  }
   const proxy = openProxy();
   const fetcher = proxy ? (url, options) => proxyFetch(url, { ...options, dispatcher: proxy }) : null;
   try {
@@ -77,7 +97,7 @@ async function main([mode, id]) {
     } else if (mode === '--run') {
       await run(fetcher);
     } else {
-      throw new SourceError('usage: --check | --preview <source_id> | --run');
+      throw new SourceError('usage: --check | --preview <source_id> | --run | --check-fcm');
     }
   } finally {
     await proxy?.close();
