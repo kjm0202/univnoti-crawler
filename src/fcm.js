@@ -5,7 +5,7 @@ import { buildMessage } from './pipeline.js';
 // Both mobile apps use this project. A successful send to another
 // project's identically named topic would silently discard the real notice.
 export function assertMobileProject(projectId) {
-  if (projectId !== 'univ-noti') throw new SourceError('fcm_project_mismatch');
+  if (projectId !== 'univnoti') throw new SourceError('fcm_project_mismatch');
 }
 
 // Manual verification never takes a device ID, a real board, or arbitrary
