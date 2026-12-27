@@ -127,6 +127,15 @@ function cleanTitle(node, require) {
   copy.querySelectorAll('img,svg,script,style,.ico-new,.ico-file,.category,.new,.blind,.sound_only,[aria-hidden="true"]').forEach(n => n.remove());
   return require(text(copy),'missing_title');
 }
+// DHU can put unescaped single quotes inside a single-quoted title attribute.
+// Accept the visible title only if every remaining token is accounted for.
+function splitDhuTitle(anchor, title, attr) {
+  const [href, name, ...tail] = anchor.getAttributeNames();
+  return href === 'href' && name === 'title' && tail.length > 0 &&
+    tail.every(key => anchor.getAttribute(key) === '') &&
+    title.startsWith(attr + " '") && title.split("'").length === 3 &&
+    title.slice(attr.length + 2).toLowerCase() + "'" === tail.join(' ');
+}
 // Only a visibly truncated title may be compared by a meaningful exact prefix.
 // No substring/fuzzy comparison, arbitrary suffix removal or date inference.
 export function titleMatchKind(listTitle, originalTitle) {
@@ -186,7 +195,7 @@ export function parseRound4RescueHtml(source, document, { notice, schoolURL, req
       a = only(row,'td.subject > a[href]',require);
       title = cleanTitle(a,require);
       const attr = norm(a.getAttribute('title'));
-      if (attr) {
+      if (attr && !(source.id === 'dhu_main' && splitDhuTitle(a, title, attr))) {
         require(titleMatchKind(title,attr),'bad_title');
         title = attr;
       }

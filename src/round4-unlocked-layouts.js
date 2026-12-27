@@ -164,7 +164,7 @@ function checkedDetail(layout, source, raw, schoolURL, requireValue) {
       keyIs(url, 'noCat', layout.localCategoryId) && keyIs(url, 'srCategoryId', layout.localCategoryId);
     const education = layout.general && family === 'hongik' && (
       (url.pathname === '/kr/education/notice-undergrad.do' && ['23','24'].includes(url.searchParams.get('noCat'))) ||
-      (url.pathname === '/kr/education/notice-grad.do' && ['379','380','742'].includes(url.searchParams.get('noCat')))
+      (url.pathname === '/kr/education/notice-grad.do' && ['379','380','381','383','742'].includes(url.searchParams.get('noCat')))
     );
     good = (central || local || education) && keyIs(url, 'mode', 'view') &&
       articleId(url, 'articleNo') && permittedKeys(url, ['mode','articleNo','article.offset','articleLimit',

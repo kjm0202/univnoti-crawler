@@ -112,6 +112,15 @@ const layouts = new Map([
   }],
   ['cntu_main', {
     rows: '#listView.dbody > ul', title: 'li.title a', date: 'li.m_dating',
+    // Pinned rows omit the mobile date class. Never guess a date from the title.
+    pinnedDate(row) {
+      const cells = [...row.children];
+      if (!row.classList.contains('notice') || cells.length !== 6 ||
+          !cells.every(cell => cell.localName === 'li') ||
+          !cells[1].matches('.title') || !cells[4].matches('.file')) return null;
+      return cells[3].matches('.W13.m-br') && /^\d{4}\/\d{2}\/\d{2}$/.test(cells[3].textContent.trim())
+        ? cells[3] : null;
+    },
     route: (url) => url.pathname === '/board.es' && url.searchParams.get('mid') === 'a20601080000'
       && url.searchParams.get('bid') === '0011' && url.searchParams.get('act') === 'view'
       && numeric(url, 'list_no'),
@@ -169,7 +178,7 @@ export function parseMenuHtml(source, document, { notice, schoolURL, text, requi
       layout.dropQuery.forEach(key => url.searchParams.delete(key));
       link = url.href;
     }
-    let date = text(requireValue(row.querySelector(layout.date), 'missing_date'));
+    let date = text(requireValue(row.querySelector(layout.date) ?? layout.pinnedDate?.(row), 'missing_date'));
     requireValue(date, 'missing_date');
     if (layout.dateFormat) {
       const parts = requireValue(layout.dateFormat.exec(date), 'bad_date');

@@ -53,9 +53,45 @@ test('Hongik accepts known graduate links, omits separately subscribed rows and 
   const id = 'hongik_main';
   const page = fixture(id).replace(/href="[^"]+"/, 'href="/kr/education/notice-grad.do?mode=view&amp;articleNo=800001&amp;noCat=742"');
   assert.equal(parse(id, page)[0].title, parse(id, fixture(id))[0].title);
+  for (const cat of ['381', '383']) {
+    const item = parse(id, page.replace('742', cat))[0];
+    assert.equal(item.original_url, parse(id, page)[0].original_url.replace('742', cat));
+  }
   assert.equal(parse(id, page.replace('742','379')).length, parse(id, page).length - 1);
+  assert.throws(() => parse(id, page.replace('742','382')), /bad_detail_url/);
   assert.throws(() => parse(id, page.replace('742','123')), /bad_detail_url/);
   assert.throws(() => parse(id, page.replace('notice-grad','unknown')), /bad_detail_url/);
+});
+test('CNTU uses the desktop date only in a verified pinned row', () => {
+  const id = 'cntu_main';
+  const page = fixture(id).replace('<ul>', '<ul class="notice">')
+    .replace('m_dating', 'W13 m-br').replace('</ul>', '<li>0</li></ul>');
+  assert.deepEqual(parse(id, page), parse(id, fixture(id)));
+  assert.throws(() => parse(id, page.replace('notice', 'ordinary')), /missing_date/);
+  assert.throws(() => parse(id, page.replace('W13', 'W12')), /missing_date/);
+  assert.throws(() => parse(id, page.replace('<li>0</li>', '')), /missing_date/);
+  assert.throws(() => parse(id, page.replace('2026/12/11', '12/11')), /missing_date/);
+  assert.throws(() => parse(id, page.replace('2026/12/11', '2026/02/30')), /bad_date/);
+});
+test('DHU uses visible text only when it exactly reconstructs a split tooltip', () => {
+  const id = 'dhu_main';
+  const title = "합성 게시글 '예시' 안내 ☆";
+  const page = fixture(id).replace('title="합성 게시글 첫째">합성 게시글 첫째', "title='" + title + "'>" + title);
+  assert.deepEqual(parse(id, page)[0], { ...parse(id, fixture(id))[0], title });
+  assert.throws(() => parse(id, page.replace('예시', '불일치')), /bad_title/);
+  assert.throws(() => parse(id, page.replace('☆\'>', '☆\' data-id="1">')), /bad_title/);
+  assert.throws(() => parse(id, fixture(id).replace('첫째', '둘째')), /bad_title/);
+});
+test('DNUE ignores only the plain title row without an article link', () => {
+  const id = 'dnue_main';
+  const row = `<tr><td class="num">121</td><td class="subject"><p class="stitle"><span>알림</span></p></td>
+    <td class="writer">담당부서</td><td class="date">2026.12.26</td><td class="cnt">2</td></tr>`;
+  const page = fixture(id).replace('<tbody>', '<tbody>' + row);
+  assert.deepEqual(parse(id, page), parse(id, fixture(id)));
+  assert.throws(() => parse(id, page.replace('<span>', '<span onclick="view()">')), /layout_changed/);
+  assert.throws(() => parse(id, page.replace('<span>알림</span>', '알림')), /layout_changed/);
+  assert.throws(() => parse(id, page.replace('writer', 'other')), /layout_changed/);
+  assert.throws(() => parse(id, page.replace(/<tbody>.*<\/tbody>/s, '<tbody>' + row + '</tbody>')), /unexpected_count/);
 });
 for (const [id, external] of [
   ['ks_main','https://apps.ks.ac.kr/profappl/servlet/profappl1.Manager?cmd=notice'],

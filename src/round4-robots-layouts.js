@@ -176,14 +176,23 @@ export function parseRound4RobotsHtml(source, document, { notice, schoolURL, tex
     return [item(extractTitle(a), href, date, categorySelector ? text(one(row, categorySelector, requireValue)) : undefined)];
   }
   if (layout.kind === 'cms') {
-    return tableRows(document, layout.table, requireValue).flatMap(row =>
-      simple(row, 'td.subject a', 'td.date', a => {
+    return tableRows(document, layout.table, requireValue).flatMap(row => {
+      // DNUE also displays a plain span for entries without a public article.
+      // The display number is not a board_seq and cannot be used to build a URL.
+      if (source.id === 'dnue_main' && !row.querySelector('a, [href], [onclick]') &&
+          !row.matches('[href], [onclick]') && row.children.length === 5 &&
+          ['num', 'subject', 'writer', 'date', 'cnt'].every((name, i) => row.children[i].matches('td.' + name)) &&
+          number.test(text(row.querySelector('td.num'))) &&
+          text(row.querySelector('td.subject > p.stitle:only-child > span:only-child')) &&
+          /^\d{4}\.\d{2}\.\d{2}$/.test(text(row.querySelector('td.date')))) return [];
+      return simple(row, 'td.subject a', 'td.date', a => {
         const u = checkedURL(a.getAttribute('href'));
         requireValue(u.pathname === list.pathname && allowedParams(u, ['mCode','mode','mgr_seq','board_seq']) &&
           oneParam(u,'mCode',equal(layout.mCode)) && oneParam(u,'mode',equal('view')) &&
           oneParam(u,'mgr_seq',equal(layout.mgr)) && oneParam(u,'board_seq',v => number.test(v)), 'bad_detail_url');
         return u;
-      }, source.group ? 'td.cate' : undefined));
+      }, source.group ? 'td.cate' : undefined);
+    });
   }
   if (layout.kind === 'k2') {
     const table = layout.legacy ? 'table.artclTable.artclHorNum1' : 'table.board-table.horizon1';
