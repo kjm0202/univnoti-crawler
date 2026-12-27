@@ -11,16 +11,25 @@ import { intermediatePins, installTrustedIntermediates, verifiedIntermediates } 
 
 const fingerprint = (pem) => createHash('sha256').update(new X509Certificate(pem).raw).digest('hex');
 
-test('seven exact DER pins match valid public intermediate CAs signed by Node roots', () => {
+test('eight exact DER pins match valid public intermediate CAs signed by Node roots', () => {
   const certificates = verifiedIntermediates().map((p) => new X509Certificate(p));
   const roots = tls.rootCertificates.map((p) => new X509Certificate(p));
-  assert.equal(certificates.length, 7);
+  assert.equal(certificates.length, 8);
   assert.deepEqual(certificates.map((c) => fingerprint(c.raw)).sort(), Object.values(intermediatePins).sort());
   for (const cert of certificates) {
     assert.equal(cert.ca, true);
     assert.ok(Date.parse(cert.validFrom) <= Date.now() && Date.now() <= Date.parse(cert.validTo));
     assert.ok(roots.some((root) => cert.checkIssued(root) && cert.verify(root.publicKey)));
   }
+});
+
+test('the Hallym Polytechnic issuer is the published Thawte G5 intermediate', () => {
+  const name = 'Thawte G5 TLS RSA4096 SHA384 2022 CA1';
+  const cert = verifiedIntermediates().map(p => new X509Certificate(p))
+    .find(c => fingerprint(c.raw) === intermediatePins[name]);
+  assert.ok(cert?.subject.split('\n').includes('CN=' + name));
+  assert.ok(cert.issuer.split('\n').includes('CN=DigiCert TLS RSA4096 Root G5'));
+  assert.equal(cert.serialNumber, '02FE2AB3226901C01483803D28CCE1F2');
 });
 
 test('installation preserves all default trust certificates and is idempotent', () => {

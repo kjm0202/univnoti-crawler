@@ -2,8 +2,9 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import tls from 'node:tls';
 
-// Six original public issuers and the DigiCert RapidSSL G5 intermediate
-// used after the December 2026 Daeshin certificate renewal.
+// Six original public issuers plus the RapidSSL G5 (Daeshin) and
+// Thawte G5 (Hallym Polytechnic) intermediates published by DigiCert.
+// https://knowledge.digicert.com/general-information/digicert-trusted-root-authority-certificates
 // These are hashes of the exact DER bytes, not OpenSSL's name-formatted
 // fingerprint output (which differs in OpenSSL 4.1.1 with -nameopt RFC2253).
 export const intermediatePins = Object.freeze({
@@ -14,6 +15,7 @@ export const intermediatePins = Object.freeze({
   'RapidSSL TLS RSA CA G1': '4422e963ee53cd58cc9f85cd40bf5ffec0095fdf1a154535661c1c06bcadc69b',
   'GlobalSign GCC R6 AlphaSSL CA 2025': 'a883559231f8388daf35ce41c8101040ae8fd9b656434247b9475af592cc08ca',
   'TuringSign RSA Secure CA 3': 'eaf9df32da5800a0a3804eb4f0106733030cc8c2aedbe0e5b0ebd034a7ce8402',
+  'Thawte G5 TLS RSA4096 SHA384 2022 CA1': '48569c4fabff4e3aa22e0e19613e90da89aa2ee2469b0718695437f5384edc4c',
 });
 
 const bundle = new URL('../data/public-intermediates.pem', import.meta.url);
